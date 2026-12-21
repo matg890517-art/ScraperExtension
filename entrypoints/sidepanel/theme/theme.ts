@@ -139,8 +139,8 @@ const theme = createTheme({
       defaultProps: { disableElevation: true },
       styleOverrides: {
         root: { minHeight: 40, borderRadius: 8, padding: '9px 14px' },
-        containedPrimary: ({ theme }) => ({
-          '&:hover': { backgroundColor: theme.palette.primary.dark },
+        contained: ({ theme }) => ({
+          '&.MuiButton-containedPrimary:hover': { backgroundColor: theme.palette.primary.dark },
         }),
       },
     },
