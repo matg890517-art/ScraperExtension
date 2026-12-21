@@ -1,3 +1,6 @@
+// FlowPilot JSON DOM automation language.
+// Every action runs in the active Chrome tab through DOM operations only.
+
 export type LogLevel = 'info' | 'success' | 'warn' | 'error';
 
 export interface LogEntry {
@@ -7,148 +10,154 @@ export interface LogEntry {
   message: string;
 }
 
+export type MatchMode = 'auto' | 'exact' | 'contains';
+
 export interface Condition {
+  /** Variable path, e.g. "item.zipFile" or "status". */
   var: string;
-  op: 'exists' | 'notExists' | 'eq' | 'neq' | 'contains';
-  value?: string;
+  op:
+    | 'exists'
+    | 'notExists'
+    | 'eq'
+    | 'neq'
+    | 'contains'
+    | 'notContains'
+    | 'gt'
+    | 'lt'
+    | 'truthy'
+    | 'falsy';
+  value?: string | number | boolean;
 }
 
-export type Action =
-  // Legacy / backward-compatible actions
-  | { type: 'click'; text: string }
-  | { type: 'type'; text: string; value: string }
-  | { type: 'wait'; ms: number }
-  | { type: 'waitFor'; text: string; timeout?: number }
-  // Expanded generic automation actions
-  | { type: 'navigate'; url: string; waitUntil?: 'load' | 'domcontentloaded' | 'complete'; timeout?: number }
-  | { type: 'clickSelector'; selector: string }
-  | { type: 'typeSelector'; selector: string; value: string }
-  | { type: 'waitForSelector'; selector: string; timeout?: number }
-  | { type: 'select'; target: string; value: string; by?: 'label' | 'selector' }
-  | { type: 'uploadFile'; selector: string; fileVar: string; fileName?: string; mimeType?: string }
+/** Optional note shown in the Steps list (JSON has no comments). */
+interface Noted {
+  note?: string;
+  /** When true, a failure of this step is logged as a warning and the run continues. */
+  optional?: boolean;
+}
+
+export type ExtractField =
+  | string
   | {
-      type: 'httpRequest' | 'api';
-      method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-      url: string;
-      headers?: Record<string, string>;
-      body?: unknown;
-      formData?: Record<string, string>;
-      credentials?: RequestCredentials;
-      retryOn429?: boolean;
-      maxRetries?: number;
-      saveAs?: string;
-    }
-  | { type: 'extract'; selector: string; attribute?: string; saveAs: string }
-  | { type: 'setVar'; name: string; value: unknown }
-  | { type: 'forEach' | 'loop'; itemsVar: string; itemVar?: string; indexVar?: string; steps: Action[] }
-  | { type: 'if'; condition: Condition; then: Action[]; else?: Action[] }
-  | { type: 'log'; message: string; level?: LogLevel };
+      selector?: string;
+      attribute?: string;
+      /** Table column header to read (case-insensitive). */
+      column?: string;
+    };
+
+export type Action = Noted &
+  (
+    // Original actions (kept for backward compatibility)
+    | { type: 'click'; text: string; match?: MatchMode; index?: number; timeout?: number }
+    | { type: 'type'; text: string; value: string; clear?: boolean; timeout?: number }
+    | { type: 'wait'; ms: number }
+    | { type: 'waitFor'; text: string; timeout?: number; hidden?: boolean }
+    // Selector actions
+    | { type: 'clickSelector'; selector: string; index?: number; timeout?: number }
+    | { type: 'typeSelector'; selector: string; value: string; clear?: boolean; timeout?: number }
+    | { type: 'waitForSelector'; selector: string; timeout?: number; hidden?: boolean }
+    | {
+        type: 'select';
+        target?: string;
+        selector?: string;
+        value: string;
+        by?: 'label' | 'selector';
+        timeout?: number;
+      }
+    | {
+        type: 'uploadFile';
+        /** Variable holding a File from the picked local folder, e.g. "item.zipFile". */
+        fileVar?: string;
+        /** Or a file name inside a game subfolder, e.g. "cover.png". */
+        file?: string;
+        /** Game subfolder to look in when using "file" (default "{{item.folderName}}"). */
+        folder?: string;
+        selector?: string;
+        /** Hint used to choose between several file inputs: "zip" or "image". */
+        accept?: string;
+        timeout?: number;
+      }
+    | {
+        type: 'navigate';
+        url: string;
+        waitUntil?: 'load' | 'domcontentloaded' | 'complete';
+        timeout?: number;
+      }
+    | {
+        type: 'scroll';
+        to?: 'top' | 'bottom';
+        selector?: string;
+        y?: number;
+        /** Repeat scrolling (for lazy lists). Default 1. */
+        times?: number;
+        delayMs?: number;
+      }
+    | { type: 'pressKey'; key: string; selector?: string; text?: string }
+    | {
+        type: 'extract';
+        selector?: string;
+        text?: string;
+        attribute?: string;
+        saveAs: string;
+        label?: string;
+      }
+    | {
+        type: 'extractAll';
+        selector: string;
+        fields?: Record<string, ExtractField>;
+        /** Include table columns by header automatically (default true when fields omitted). */
+        columns?: boolean;
+        saveAs?: string;
+        append?: boolean;
+        limit?: number;
+      }
+    | { type: 'setVar'; name: string; value: unknown }
+    | {
+        type: 'forEach' | 'loop';
+        /** "$localFolders" iterates the subfolders of the picked local folder. */
+        source?: string;
+        itemsVar?: string;
+        /** Inline array of items. */
+        items?: unknown[];
+        itemVar?: string;
+        indexVar?: string;
+        steps: Action[];
+        continueOnError?: boolean;
+      }
+    | { type: 'if'; condition: Condition; then: Action[]; else?: Action[] }
+    | { type: 'log'; message: string; level?: LogLevel }
+  );
 
 export type Script = Action[];
+
+export type ScriptKind = 'default-uploader' | 'default-reviewer' | 'custom';
 
 export interface SavedScript {
   id: string;
   name: string;
   description?: string;
+  kind: ScriptKind;
   script: Script;
   updatedAt: number;
 }
-
-export type PresetKey = 'darehop-uploader' | 'darehop-auditor' | 'custom';
 
 export interface PauseController {
   isPaused: () => boolean;
   waitIfPaused: (signal?: AbortSignal) => Promise<void>;
 }
 
+export type DataRow = Record<string, string | number | boolean | null>;
+
 export interface RunOptions {
   signal?: AbortSignal;
   pause?: PauseController;
   vars?: Record<string, unknown>;
   onLog?: (level: LogLevel, message: string) => void;
-  onStep?: (index: number, total: number, action: Action) => void;
-  onRateLimit?: (secondsRemaining: number, context: string) => void;
-}
-
-export interface DareHopUploaderConfig {
-  password: string;
-  startStudio: number;
-  endStudio: number;
-  uploadCover: boolean;
-  fullMetadata: boolean;
-  skipAlreadySubmitted: boolean;
-  includeDropped: boolean;
-  dryRun: boolean;
-}
-
-export interface DareHopAuditorConfig {
-  password: string;
-  startStudio: number;
-  endStudio: number;
-  includeDropped: boolean;
-}
-
-export type UploaderOutcome = 'uploaded' | 'skipped' | 'failed' | 'dry_run';
-
-export interface UploaderGameResult {
-  studioIndex: number;
-  studioName: string;
-  email: string;
-  gameTitle: string;
-  folderName?: string;
-  outcome: UploaderOutcome;
-  gameId?: string;
-  versionId?: string;
-  versionStatus?: string;
-  previewUrl?: string;
-  elapsedMs: number;
-  note: string;
-}
-
-export type CheckOutcome = 'clean' | 'warnings' | 'failed' | 'no_checks' | 'no_version' | 'unknown';
-
-export interface AuditGameRow {
-  studioIndex: number;
-  studioName: string;
-  email: string;
-  expectedTitle: string;
-  dropped: boolean;
-  uploaded: boolean;
-  gameId?: string;
-  gameSlug?: string;
-  gameStatus?: string;
-  latestVersionId?: string;
-  latestVersion?: string;
-  latestVersionStatus?: string;
-  hasCover: boolean;
-  checkResult: CheckOutcome;
-  checkPass: number;
-  checkWarn: number;
-  checkFail: number;
-  checkDetails?: string;
-  previewUrl?: string;
-  error?: string;
-}
-
-export interface AuditStudioResult {
-  studioIndex: number;
-  studioName: string;
-  email: string;
-  authOk: boolean;
-  error?: string;
-  gameCount: number;
-}
-
-export interface AuditSummary {
-  studiosTotal: number;
-  studiosChecked: number;
-  studiosFailed: number;
-  expectedActive: number;
-  uploadedActive: number;
-  inReview: number;
-  draftOrNoBuild: number;
-  missingCovers: number;
-  checksClean: number;
-  checksWarnings: number;
-  checksFailed: number;
+  onStep?: (action: Action, depth: number) => void;
+  onProgress?: (done: number, total: number) => void;
+  onData?: (rows: DataRow[], source: string) => void;
+  /** Resolve a File for uploadFile from the picked local folder. */
+  resolveFile?: (fileVar: string | undefined, fileName: string | undefined, folder: string | undefined, vars: Record<string, unknown>) => Promise<File | null>;
+  /** Return items for forEach source "$localFolders". */
+  getLocalFolders?: () => Promise<unknown[]>;
 }

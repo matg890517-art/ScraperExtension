@@ -65,7 +65,7 @@ const LANGUAGE_MAP: Record<string, string> = {
 };
 
 function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[]\]/g, '\$&');
+  return s.replace(/[.*+?^\${}()|[\]\\]/g, '\\$&');
 }
 
 function normalizeSlugToken(raw: string): string {
@@ -77,15 +77,15 @@ function normalizeSlugToken(raw: string): string {
 function extractBullet(md: string, labels: string[]): string | undefined {
   for (const label of labels) {
     const escaped = escapeRegExp(label);
-    const re = new RegExp('^\s*[-*]\s*\*\*' + escaped + ':?\*\*:?\s*(.+)$', 'im');
+    const re = new RegExp('^\\s*[-*]\\s*\\*\\*' + escaped + ':?\\*\\*:?\\s*(.+)$', 'im');
     const match = md.match(re);
     if (match?.[1]) {
-      return match[1].trim().replace(/^`|`$/g, '');
+      return match[1].trim().replace(/^\x60|\x60$/g, '');
     }
-    const plainRe = new RegExp('^\s*[-*]\s*' + escaped + ':\s*(.+)$', 'im');
+    const plainRe = new RegExp('^\\s*[-*]\\s*' + escaped + ':\\s*(.+)$', 'im');
     const plainMatch = md.match(plainRe);
     if (plainMatch?.[1]) {
-      return plainMatch[1].trim().replace(/^`|`$/g, '');
+      return plainMatch[1].trim().replace(/^\x60|\x60$/g, '');
     }
   }
   return undefined;
@@ -93,7 +93,7 @@ function extractBullet(md: string, labels: string[]): string | undefined {
 
 function extractSection(md: string, heading: string): string {
   const escaped = escapeRegExp(heading);
-  const re = new RegExp('^#{2,4}\s+' + escaped + '\s*\n([\s\S]*?)(?=^#{1,4}\s+|$)', 'im');
+  const re = new RegExp('^#{2,4}\\s+' + escaped + '\\s*\\n([\\s\\S]*?)(?=^#{1,4}\\s+|$)', 'im');
   const match = md.match(re);
   return match?.[1]?.trim() ?? '';
 }
