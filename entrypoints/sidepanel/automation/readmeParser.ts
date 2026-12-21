@@ -93,7 +93,9 @@ function extractBullet(md: string, labels: string[]): string | undefined {
 
 function extractSection(md: string, heading: string): string {
   const escaped = escapeRegExp(heading);
-  const re = new RegExp('^#{2,4}\\s+' + escaped + '\\s*\\n([\\s\\S]*?)(?=^#{1,4}\\s+|$)', 'im');
+  // Capture up to the next heading or the end of the text. "(?![\s\S])" is the end of the
+  // text; a plain "$" would match at the end of the first line because of the "m" flag.
+  const re = new RegExp('^#{2,4}\\s+' + escaped + '[^\\S\\n]*\\n([\\s\\S]*?)(?=^#{1,4}\\s+|(?![\\s\\S]))', 'im');
   const match = md.match(re);
   return match?.[1]?.trim() ?? '';
 }

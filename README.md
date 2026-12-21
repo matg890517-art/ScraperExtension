@@ -6,22 +6,25 @@ There are **no direct API calls** (`fetch` / `POST /api/...`) and **no password 
 
 Both built-in default presets are ordinary JSON scripts on the same runner, so you can view, edit, run, pause, stop, duplicate, and export them exactly like your own custom scripts.
 
+New to FlowPilot? Read the step-by-step [guide](guide.md). The same guide opens inside the extension from the book icon in the top bar.
+
 ## Features
 
 - **One JSON DOM runner** for every script: the two default presets and all custom scripts.
 - **Active-tab automation** through `chrome.scripting.executeScript`. Typing uses React-safe native value setters (`HTMLInputElement` / `HTMLTextAreaElement` prototype `value`) and fires `input` and `change` events.
 - **Smart element matching** by exact or partial visible text, `<label>`, `aria-label`, `placeholder`, `name`, `id`, or CSS selector. `select` works with native `<select>` elements and custom `role="combobox"` dropdowns and chip groups.
-- **Local folder support**: pick a folder with `showDirectoryPicker()`; `forEach` with `"source": "$localFolders"` loops over its game subfolders, and `uploadFile` attaches files from it to `<input type="file">` through `DataTransfer`.
-- **Extracted Data** table filled by `extract` / `extractAll`, with one-click JSON and CSV export.
-- **Run controls**: Run, Pause/Resume, Stop, progress (`step X / Y`), and an elapsed timer. Pause and Stop are checked between steps and while waiting.
+- **Local folder support**: pick a folder with `showDirectoryPicker()`; `forEach` with `"source": "$localFolders"` loops over its game subfolders, and `uploadFile` attaches files from it to `<input type="file">` through `DataTransfer`. Large files are sent to the page in 4 MB parts.
+- **Extracted Data** table filled by `extract` / `extractAll`, with one-click JSON and CSV export. Loop items that fail are listed there too.
+- **Run controls**: Run, Pause/Resume, Stop, progress (`step X / Y`), and an elapsed timer. Pause and Stop are checked between steps and while waiting. The step total follows the real run: it counts every loop pass and leaves out branches that are not taken.
 - **Script manager**: New, Duplicate, Import JSON, Export JSON, Reset Default. Scripts are saved in `chrome.storage.local`.
 - **Hotkeys**: Chrome global commands plus in-panel shortcuts.
+- **Built-in guide**: [guide.md](guide.md) is bundled and shown in the side panel.
 
 ## Quick Start
 
 ### Load the built extension in Chrome
 
-1. Unzip `flowpilot-chrome-mv3.zip` into a folder.
+1. Unzip a packaged build into a folder. `npm run zip` creates one at `.output/flowpilot-<version>-chrome.zip`.
 2. Open `chrome://extensions`.
 3. Turn on **Developer mode** (top right).
 4. Click **Load unpacked** and pick the unzipped folder (the one containing `manifest.json`).
@@ -35,13 +38,15 @@ Requires Node.js 20+.
 npm install
 npm run compile   # tsc --noEmit type check
 npm run build     # wxt build -> .output/chrome-mv3
+npm run zip       # packaged build -> .output/flowpilot-<version>-chrome.zip
 ```
 
 Then load `.output/chrome-mv3` as an unpacked extension. For development with hot reload, run `npm run dev`.
 
 ## Using the side panel
 
-- **Top bar**: the **FlowPilot** title, the script switcher (`#1 DareHop In-Site Game Uploader`, `#2 DareHop In-Site Ops Reviewer`, and your custom scripts), **New**, **Duplicate**, **Import JSON**, **Export JSON**, **Reset Default** (restores an edited default preset), and the **Hotkeys** keyboard button.
+- **Top bar**: the **FlowPilot** title, the run status, the **Guide** book button, and the **Hotkeys** keyboard button.
+- **Script switcher**: `#1 DareHop In-Site Game Uploader`, `#2 DareHop In-Site Ops Reviewer`, and your custom scripts, with **New**, **Duplicate**, **Import JSON**, **Export JSON**, and **Reset Default** (restores an edited default preset) or **Delete** (custom scripts).
 - **Local folder bar** (shown when the script uses `$localFolders` or `uploadFile`): **Pick Local Folder** and a summary of the indexed game folders.
 - **Steps / JSON** tab: a visual step list that highlights the active step while running, and a raw JSON editor with quick-insert action chips and live validation.
 - **Extracted Data** tab: everything captured by `extract` / `extractAll`, with **JSON** and **CSV** export.
@@ -68,7 +73,7 @@ Uploads each game folder through the DareHop pages in the `dev.darehop.com` tab 
    7. Open the Store page and `type` **Description**, **Controls**, and **Tags**, `click` the orientation chip, and `click` **Save store page**.
    8. Open the uploaded build, `waitFor` **Submit for review**, `click` it, and confirm in the dialog.
    9. `log` that the game was submitted.
-5. At the end it opens `/console/uploads` and runs `extractAll` on the Uploads table, so the result appears in **Extracted Data**.
+5. At the end it opens `/console/uploads` and runs `extractAll` on the Uploads table, so the result appears in **Extracted Data**. A game that failed part-way keeps its own row there, with `result` set to `failed` and the reason in `detail`.
 
 Every button label, field label, and selector is written in the JSON with a `note`, so if the DareHop UI changes you can edit the step in the **JSON** view in seconds. Use **Reset Default** to restore the original.
 
@@ -98,11 +103,11 @@ A script is a JSON array of action objects. Any string can use `{{variable}}` or
 | `waitFor` | `text`, `timeout?`, `hidden?` | Wait until the page contains the text (or no longer contains it with `hidden`). |
 | `waitForSelector` | `selector`, `timeout?`, `hidden?` | Wait until a CSS selector appears (or disappears with `hidden`). |
 | `extract` | `selector?` or `text?`, `attribute?`, `saveAs`, `label?` | Save one element's text, value, or attribute into a variable and the Extracted Data table. |
-| `extractAll` | `selector`, `fields?`, `columns?`, `saveAs?`, `append?`, `limit?` | Extract structured rows from repeated elements (table rows, cards, links) into Extracted Data. Also sets `<saveAs>Count`. |
+| `extractAll` | `selector`, `fields?`, `columns?`, `saveAs?`, `append?`, `limit?` | Extract structured rows from repeated elements (table rows, cards, links) into Extracted Data. Also sets `<saveAs>Count`. Running it again with the same `saveAs` replaces its earlier rows unless `append` is `true`. |
 | `scroll` | `to?` (`top` or `bottom`), `selector?`, `y?`, `times?`, `delayMs?` | Scroll the page or an element, optionally repeated for lazy lists. |
 | `pressKey` | `key`, `selector?` or `text?` | Send a key (for example `Enter`, `Escape`, `Tab`) to an element or the focused element. |
 | `setVar` | `name`, `value` | Set a variable. |
-| `forEach` / `loop` | `source?` (`"$localFolders"` or a variable), `items?` (inline array), `itemsVar?`, `itemVar?`, `indexVar?`, `steps`, `continueOnError?` | Run `steps` for each item. Inside the loop: `{{item}}`, `{{index}}`, `{{itemNumber}}`, `{{itemCount}}`. |
+| `forEach` / `loop` | `source?` (`"$localFolders"`), `items?` (inline array), `itemsVar?` (a variable holding a list), `itemVar?`, `indexVar?`, `steps`, `continueOnError?` | Run `steps` for each item. Inside the loop: `{{item}}`, `{{index}}`, `{{itemNumber}}`, `{{itemCount}}`. With `continueOnError`, a failed item is logged, added to Extracted Data as `failed`, and the loop moves on. |
 | `if` | `condition` (`var`, `op`: `exists`, `notExists`, `eq`, `neq`, `contains`, `notContains`, `gt`, `lt`, `truthy`, `falsy`; `value?`), `then`, `else?` | Run a branch based on a variable. |
 | `log` | `message`, `level?` (`info`, `success`, `warn`, `error`) | Write a line to the log. |
 
@@ -116,7 +121,9 @@ When you pick a folder, FlowPilot indexes each game subfolder (including one lev
 - `{{item.coverFile}}`, `{{item.zipFile}}` (files for `uploadFile`), `{{item.coverName}}`, `{{item.zipName}}`
 - `{{item.shortDescription}}`, `{{item.description}}`, `{{item.controls}}`, `{{item.category}}`, `{{item.tags}}`, `{{item.orientation}}`, `{{item.ageRating}}`, `{{item.version}}`
 
-`uploadFile` passes the file bytes into the page, builds a real `File`, puts it on the `<input type="file">` with `DataTransfer`, and fires `input` and `change`.
+`uploadFile` passes the file bytes into the page, builds a real `File`, puts it on the `<input type="file">` with `DataTransfer`, and fires `input` and `change`. The bytes travel in 4 MB parts that are joined in the page, so a build is not limited by the size of a single extension message. If the page reloads while the parts are being sent, the step fails instead of attaching an incomplete file.
+
+In `README.md`, single values are read from bullets such as `- **Title:** Sky Hopper`, and `## Description` and `## Controls` sections are read in full, up to the next heading. The [guide](guide.md) has a complete example.
 
 Example:
 
@@ -146,7 +153,7 @@ Example:
 | Shortcut | Action |
 | --- | --- |
 | `Ctrl+Shift+Y` (`⌘+Shift+Y` on Mac) | Open the FlowPilot side panel |
-| `Alt+Shift+R` | Run the active preset or script |
+| `Alt+Shift+R` | Run the active preset or script. If the side panel is closed, it opens and the run starts once it has loaded. |
 | `Alt+Shift+P` | Pause or resume the current run |
 | `Alt+Shift+S` | Stop the current run |
 
@@ -161,11 +168,11 @@ To change these, open `chrome://extensions/shortcuts`. The keyboard icon in the 
 | `Esc` or `Alt+S` | Stop the active run |
 | `Alt+1` | Switch to Default #1 (In-Site Game Uploader) |
 | `Alt+2` | Switch to Default #2 (In-Site Ops Reviewer) |
-| `Alt+3` | Switch to the next custom script |
-| `Alt+E` | Export extracted data or logs as JSON |
+| `Alt+3` | Switch to the first custom script |
+| `Alt+E` | Export extracted data as JSON, or the logs when there is no data |
 
 ## Permissions and privacy
 
-- Permissions: `sidePanel`, `scripting`, `activeTab`, `tabs`, `storage`, plus host access so DOM actions can run on the active tab of the site you have open.
+- Permissions: `sidePanel`, `scripting`, `activeTab`, `tabs`, `storage`, plus host access to all sites (`<all_urls>`). FlowPilot is a general automation tool, so scripts can run on whichever site is open in the active tab and keep working after a `navigate`. It injects nothing into a page until you run a script.
 - FlowPilot never asks for or stores passwords. It acts only on pages in the tab you already have open and logged into.
 - Local folders are read only after you pick them, and only to supply files and README metadata to the running script.

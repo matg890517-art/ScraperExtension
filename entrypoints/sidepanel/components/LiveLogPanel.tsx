@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react';
 import {
-  Alert,
   Box,
   IconButton,
   Paper,
@@ -10,13 +9,10 @@ import {
 } from '@mui/material';
 import DeleteSweepRoundedIcon from '@mui/icons-material/DeleteSweepRounded';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
-import HourglassTopRoundedIcon from '@mui/icons-material/HourglassTopRounded';
 import type { LogEntry, LogLevel } from '../automation/types';
 
 interface LiveLogPanelProps {
   logs: LogEntry[];
-  rateLimitSeconds: number;
-  rateLimitContext: string;
   onClear: () => void;
 }
 
@@ -37,12 +33,7 @@ function formatTime(ts: number): string {
   });
 }
 
-export default function LiveLogPanel({
-  logs,
-  rateLimitSeconds,
-  rateLimitContext,
-  onClear,
-}: LiveLogPanelProps) {
+export default function LiveLogPanel({ logs, onClear }: LiveLogPanelProps) {
   const endRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -58,17 +49,6 @@ export default function LiveLogPanel({
 
   return (
     <Stack spacing={1} sx={{ flex: 1, minHeight: 0 }}>
-      {rateLimitSeconds > 0 && (
-        <Alert
-          severity="warning"
-          icon={<HourglassTopRoundedIcon fontSize="small" />}
-          sx={{ py: 0.5, fontSize: '0.75rem' }}
-        >
-          Rate limit backoff ({rateLimitContext}): resuming in{' '}
-          <strong>{rateLimitSeconds}s</strong>
-        </Alert>
-      )}
-
       <Paper
         variant="outlined"
         sx={{

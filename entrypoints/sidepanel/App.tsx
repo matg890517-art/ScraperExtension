@@ -21,6 +21,7 @@ import PauseRoundedIcon from '@mui/icons-material/PauseRounded';
 import StopRoundedIcon from '@mui/icons-material/StopRounded';
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded';
 import KeyboardRoundedIcon from '@mui/icons-material/KeyboardRounded';
+import MenuBookRoundedIcon from '@mui/icons-material/MenuBookRounded';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
@@ -33,7 +34,6 @@ import { browser } from 'wxt/browser';
 import {
   AutomationAbortedError,
   createPauseController,
-  downloadCsv,
   downloadJson,
   runScript,
   scriptUsesLocalFolder,
@@ -47,6 +47,13 @@ import ScriptEditor from './components/ScriptEditor';
 import ExtractedDataPanel from './components/ExtractedDataPanel';
 import LiveLogPanel from './components/LiveLogPanel';
 import HotkeysDialog from './components/HotkeysDialog';
+import GuideDialog from './components/GuideDialog';
+import {
+  COMMAND_MESSAGE,
+  PENDING_COMMAND_KEY,
+  PENDING_COMMAND_MAX_AGE_MS,
+  type PendingCommand,
+} from '../../utils/commands';
 
 type Status = 'Ready' | 'Running' | 'Paused' | 'Completed' | 'Stopped' | 'Failed';
 
@@ -64,6 +71,7 @@ export default function App() {
   const [activeId, setActiveId] = useState('');
   const [tab, setTab] = useState(0);
   const [hotkeysOpen, setHotkeysOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const [running, setRunning] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -209,8 +217,7 @@ export default function App() {
   const exportData = useCallback(() => {
     if (rows.length > 0) {
       downloadJson('flowpilot-data-' + stamp() + '.json', rows);
-      downloadCsv('flowpilot-data-' + stamp() + '.csv', rows);
-      appendLog('info', 'Exported extracted data (JSON + CSV).');
+      appendLog('info', 'Exported extracted data as JSON.');
     } else {
       downloadJson('flowpilot-logs-' + stamp() + '.json', logs);
       appendLog('info', 'Exported logs JSON.');
@@ -283,9 +290,7 @@ export default function App() {
         onLog: appendLog,
         onProgress: (done, total) => setProgress({ done, total }),
         onStep: (action) => setActiveAction(action),
-        onData: (newRows, source) => {
-          setRows((prev) => (source && newRows.length >= 0 ? [...prev, ...newRows] : prev));
-        },
+        onData: (allRows) => setRows(allRows),
         getLocalFolders: async () => foldersRef.current,
         resolveFile: async (fileVar, fileName, folder, vars) => {
           if (fileVar) {
@@ -340,7 +345,7 @@ export default function App() {
 
   useEffect(() => {
     const listener = (message: unknown) => {
-      if (!message || typeof message !== 'object' || (message as { type?: string }).type !== 'SCRAPER_EXT_COMMAND') return;
+      if (!message || typeof message !== 'object' || (message as { type?: string }).type !== COMMAND_MESSAGE) return;
       const cmd = (message as { command?: string }).command;
       if (cmd === 'run-active-preset') void handlers.current.handleRun();
       else if (cmd === 'toggle-pause') handlers.current.handleTogglePause();
@@ -349,6 +354,36 @@ export default function App() {
     browser.runtime.onMessage.addListener(listener);
     return () => browser.runtime.onMessage.removeListener(listener);
   }, []);
+
+  // The global Run hotkey can arrive while this panel is still closed. The background
+  // worker then leaves the request in session storage; pick it up once scripts are loaded.
+  const scriptsLoaded = scripts.length > 0;
+  const takingPendingRef = useRef(false);
+  useEffect(() => {
+    if (!scriptsLoaded) return;
+    const takePending = async () => {
+      if (takingPendingRef.current) return;
+      takingPendingRef.current = true;
+      try {
+        const data = await browser.storage.session.get(PENDING_COMMAND_KEY);
+        const pending = data[PENDING_COMMAND_KEY] as PendingCommand | undefined;
+        if (!pending) return;
+        await browser.storage.session.remove(PENDING_COMMAND_KEY);
+        const fresh = Date.now() - Number(pending.at ?? 0) < PENDING_COMMAND_MAX_AGE_MS;
+        if (fresh && pending.command === 'run-active-preset') void handlers.current.handleRun();
+      } catch {
+        // Session storage is unavailable; the Run button still works.
+      } finally {
+        takingPendingRef.current = false;
+      }
+    };
+    void takePending();
+    const onChanged = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+      if (area === 'session' && changes[PENDING_COMMAND_KEY]?.newValue) void takePending();
+    };
+    browser.storage.onChanged.addListener(onChanged);
+    return () => browser.storage.onChanged.removeListener(onChanged);
+  }, [scriptsLoaded]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -423,6 +458,11 @@ export default function App() {
           color={status === 'Completed' ? 'success' : status === 'Failed' ? 'error' : status === 'Paused' || status === 'Stopped' ? 'warning' : running ? 'info' : 'default'}
           sx={{ height: 22, fontSize: '0.68rem' }}
         />
+        <Tooltip title="Guide">
+          <IconButton size="small" onClick={() => setGuideOpen(true)} aria-label="Open the guide">
+            <MenuBookRoundedIcon sx={{ fontSize: 19 }} />
+          </IconButton>
+        </Tooltip>
         <Tooltip title="Keyboard shortcuts">
           <IconButton size="small" onClick={() => setHotkeysOpen(true)} aria-label="Keyboard shortcuts">
             <KeyboardRoundedIcon sx={{ fontSize: 19 }} />
@@ -444,7 +484,8 @@ export default function App() {
               setTab(0);
               setError('');
             }}
-            sx={{ fontSize: '0.8rem', '& .MuiSelect-select': { py: 0.75 } }}
+            // minWidth 0 lets a long script name shrink with an ellipsis instead of pushing the buttons off a narrow panel.
+            sx={{ minWidth: 0, fontSize: '0.8rem', '& .MuiSelect-select': { py: 0.75 } }}
           >
             {scripts.map((s) => (
               <MenuItem key={s.id} value={s.id} sx={{ fontSize: '0.8rem' }}>
@@ -556,7 +597,7 @@ export default function App() {
                 Export logs
               </Button>
             </Box>
-            <LiveLogPanel logs={logs} rateLimitSeconds={0} rateLimitContext="" onClear={() => setLogs([])} />
+            <LiveLogPanel logs={logs} onClear={() => setLogs([])} />
           </Stack>
         )}
       </Stack>
@@ -599,6 +640,7 @@ export default function App() {
       </Stack>
 
       <HotkeysDialog open={hotkeysOpen} onClose={() => setHotkeysOpen(false)} />
+      <GuideDialog open={guideOpen} onClose={() => setGuideOpen(false)} />
     </Stack>
   );
 }
