@@ -20,7 +20,7 @@ interface HotkeysDialogProps {
 }
 
 const GLOBAL_SHORTCUTS = [
-  { keys: 'Ctrl+Shift+Y / ⌘+Shift+Y', label: 'Open ScraperExtension sidepanel' },
+  { keys: 'Ctrl+Shift+Y / ⌘+Shift+Y', label: 'Open FlowPilot sidepanel' },
   { keys: 'Alt+Shift+R', label: 'Run active preset or script' },
   { keys: 'Alt+Shift+P', label: 'Pause / Resume active run' },
   { keys: 'Alt+Shift+S', label: 'Stop active run' },

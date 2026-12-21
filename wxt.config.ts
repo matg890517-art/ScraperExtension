@@ -3,9 +3,11 @@ import { defineConfig } from 'wxt';
 export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   manifest: {
-    name: 'ScraperExtension',
-    description: 'Browser automation workspace with DareHop Bulk Uploader, Ops Reviewer, and hotkey controls.',
-    action: {},
+    name: 'FlowPilot',
+    description: 'FlowPilot: side-panel browser automation with hotkeys and built-in DareHop Bulk Uploader & Ops Reviewer presets.',
+    action: {
+      default_title: 'Open FlowPilot',
+    },
     permissions: [
       'sidePanel',
       'scripting',
@@ -23,7 +25,7 @@ export default defineConfig({
           default: 'Ctrl+Shift+Y',
           mac: 'Command+Shift+Y',
         },
-        description: 'Open the ScraperExtension sidepanel',
+        description: 'Open the FlowPilot sidepanel',
       },
       'run-active-preset': {
         suggested_key: {

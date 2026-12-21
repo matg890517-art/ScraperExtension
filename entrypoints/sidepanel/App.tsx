@@ -251,19 +251,19 @@ export default function App() {
   const handleExportActive = useCallback(() => {
     const stamp = new Date().toISOString().slice(0, 10);
     if (preset === 'darehop-uploader' && uploadResults.length > 0) {
-      downloadJson(`darehop-upload-report-${stamp}.json`, uploadResults);
+      downloadJson(`flowpilot-upload-report-${stamp}.json`, uploadResults);
       appendLog('info', 'Exported DareHop upload report JSON.');
       return;
     }
     if (preset === 'darehop-auditor' && auditRows.length > 0) {
-      downloadJson(`darehop-ops-audit-${stamp}.json`, {
+      downloadJson(`flowpilot-ops-audit-${stamp}.json`, {
         studios: auditStudios,
         rows: auditRows,
       });
       appendLog('info', 'Exported DareHop ops audit report JSON.');
       return;
     }
-    downloadJson(`scraper-extension-logs-${stamp}.json`, logs);
+    downloadJson(`flowpilot-logs-${stamp}.json`, logs);
     appendLog('info', 'Exported live logs JSON.');
   }, [preset, uploadResults, auditStudios, auditRows, logs, appendLog]);
 
@@ -527,7 +527,7 @@ export default function App() {
         </Stack>
         <Stack sx={{ flex: 1, minWidth: 0 }} spacing={0}>
           <Typography variant="subtitle2" sx={{ lineHeight: 1.2, letterSpacing: '-0.02em' }} noWrap>
-            ScraperExtension
+            FlowPilot
           </Typography>
           <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.68rem' }} noWrap>
             {elapsedMs > 0 ? `Elapsed ${formatElapsed(elapsedMs)}` : 'Automation & DareHop Ops'}

@@ -59,7 +59,7 @@ export default function UploaderResultsPanel({ results }: UploaderResultsPanelPr
   }, [results, filter, search]);
 
   const handleExportJson = () => {
-    downloadJson(`darehop-upload-report-${new Date().toISOString().slice(0, 10)}.json`, {
+    downloadJson(`flowpilot-upload-report-${new Date().toISOString().slice(0, 10)}.json`, {
       exportedAt: new Date().toISOString(),
       counts,
       results,
@@ -68,7 +68,7 @@ export default function UploaderResultsPanel({ results }: UploaderResultsPanelPr
 
   const handleExportCsv = () => {
     downloadCsv(
-      `darehop-upload-report-${new Date().toISOString().slice(0, 10)}.csv`,
+      `flowpilot-upload-report-${new Date().toISOString().slice(0, 10)}.csv`,
       results.map((r) => ({ ...r })),
     );
   };

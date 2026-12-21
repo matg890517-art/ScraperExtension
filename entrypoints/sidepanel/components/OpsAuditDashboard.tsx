@@ -68,7 +68,7 @@ export default function OpsAuditDashboard({ studios, rows }: OpsAuditDashboardPr
   }, [rows, filter, search]);
 
   const handleExportJson = () => {
-    downloadJson(`darehop-ops-audit-${new Date().toISOString().slice(0, 10)}.json`, {
+    downloadJson(`flowpilot-ops-audit-${new Date().toISOString().slice(0, 10)}.json`, {
       exportedAt: new Date().toISOString(),
       summary,
       studios,
@@ -78,7 +78,7 @@ export default function OpsAuditDashboard({ studios, rows }: OpsAuditDashboardPr
 
   const handleExportCsv = () => {
     downloadCsv(
-      `darehop-ops-audit-${new Date().toISOString().slice(0, 10)}.csv`,
+      `flowpilot-ops-audit-${new Date().toISOString().slice(0, 10)}.csv`,
       rows.map((r) => ({ ...r })),
     );
   };
