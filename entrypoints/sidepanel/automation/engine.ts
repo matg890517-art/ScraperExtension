@@ -634,20 +634,54 @@ function pageAgent(cmd: PageCommand): PageResult {
   }
 }
 
+// A file travels to the page as base64 inside executeScript arguments, and one extension
+// message cannot carry a whole large build. So the file is sent in parts: each part is
+// parked in the tab's isolated world, then the parts are joined into one File.
+const UPLOAD_CHUNK_BYTES = 4 * 1024 * 1024;
+
+/** Runs in the tab. Decodes one part of a file and keeps it until the file is attached. */
+function stashFileChunkInPage(uploadId: string, base64: string): PageResult {
+  const scope = globalThis as unknown as {
+    __flowpilotUploads?: Record<string, Array<Uint8Array<ArrayBuffer>>>;
+  };
+  const uploads = (scope.__flowpilotUploads ??= {});
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  (uploads[uploadId] ??= []).push(bytes);
+  return { ok: true };
+}
+
+/** Runs in the tab. Drops the parts of an upload that was stopped or failed. */
+function discardUploadInPage(uploadId: string): PageResult {
+  const scope = globalThis as unknown as { __flowpilotUploads?: Record<string, unknown> };
+  if (scope.__flowpilotUploads) delete scope.__flowpilotUploads[uploadId];
+  return { ok: true };
+}
+
+/** Runs in the tab. Joins the parked parts into a File and puts it on the marked file input. */
 function attachFileInPage(
   marker: string,
-  base64: string,
+  uploadId: string,
   fileName: string,
   mimeType: string,
+  expectedSize: number,
 ): PageResult {
+  const scope = globalThis as unknown as {
+    __flowpilotUploads?: Record<string, Array<Uint8Array<ArrayBuffer>>>;
+  };
+  const parts = scope.__flowpilotUploads?.[uploadId] ?? [];
+  if (scope.__flowpilotUploads) delete scope.__flowpilotUploads[uploadId];
   const input = document.querySelector<HTMLInputElement>(
     'input[type="file"][data-flowpilot-file="' + marker + '"]',
   );
   if (!input) return { ok: false, found: false };
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  const file = new File([bytes], fileName, { type: mimeType });
+  const file = new File(parts, fileName, { type: mimeType });
+  // The parts are lost if the page reloads mid-transfer; never attach a truncated file.
+  if (file.size !== expectedSize) {
+    input.removeAttribute('data-flowpilot-file');
+    return { ok: false, found: true, error: 'the page changed while the file was being sent' };
+  }
   const dt = new DataTransfer();
   dt.items.add(file);
   input.files = dt.files;
@@ -673,6 +707,16 @@ async function inPage(tabId: number, cmd: PageCommand): Promise<PageResult> {
     func: pageAgent,
     args: [cmd],
   });
+  return (results[0]?.result as PageResult | undefined) ?? { ok: false, error: 'No result from page' };
+}
+
+/** Runs one of the self-contained page functions in the tab with the given arguments. */
+async function callInPage<Args extends unknown[]>(
+  tabId: number,
+  func: (...args: Args) => PageResult,
+  args: Args,
+): Promise<PageResult> {
+  const results = await browser.scripting.executeScript({ target: { tabId }, func, args });
   return (results[0]?.result as PageResult | undefined) ?? { ok: false, error: 'No result from page' };
 }
 
@@ -722,8 +766,10 @@ function countSteps(script: Script): number {
 
 interface RunState {
   vars: Record<string, unknown>;
-  rows: DataRow[];
+  /** Extracted Data table. `source` records which step produced a row, so extractAll can replace its own rows. */
+  data: Array<{ source: string; row: DataRow }>;
   done: number;
+  /** Steps expected to run. Starts as a static count and is corrected as loops and branches resolve. */
   total: number;
   options: RunOptions;
 }
@@ -734,6 +780,25 @@ function log(state: RunState, level: LogLevel, message: string) {
 
 function progress(state: RunState) {
   state.options.onProgress?.(Math.min(state.done, state.total), state.total);
+}
+
+function tableRows(state: RunState): DataRow[] {
+  return state.data.map((d) => d.row);
+}
+
+function publishData(state: RunState) {
+  state.options.onData?.(tableRows(state));
+}
+
+/**
+ * After a failure, removes the steps that were planned but never ran from the total.
+ * `planned` is the static step count of the block; `doneBefore` / `totalBefore` are the
+ * counters as they were when the block started.
+ */
+function dropSkippedSteps(state: RunState, planned: number, doneBefore: number, totalBefore: number) {
+  const plannedNow = planned + (state.total - totalBefore);
+  const skipped = plannedNow - (state.done - doneBefore);
+  if (skipped > 0) state.total -= skipped;
 }
 
 async function waitForTabLoad(tabId: number, timeout: number, options: RunOptions) {
@@ -759,6 +824,8 @@ async function execute(tabId: number, raw: Action, state: RunState, depth: numbe
   const vars = state.vars;
   await checkpoint(options);
   state.options.onStep?.(raw, depth);
+  const doneBefore = state.done;
+  const totalBefore = state.total;
   const S = (v: string | undefined) => (v === undefined ? '' : interpolateString(v, vars));
 
   try {
@@ -879,29 +946,47 @@ async function execute(tabId: number, raw: Action, state: RunState, depth: numbe
             'File not found for uploadFile (' + (raw.fileVar ?? raw.file ?? 'no fileVar/file') + ').',
           );
         }
-        let marker = -1;
+        const findInput = {
+          op: 'findFileInput',
+          selector: raw.selector ? S(raw.selector) : '',
+          accept: raw.accept ?? file.type ?? file.name,
+        };
         await pollUntil(
-          async () => {
-            const r = await inPage(tabId, {
-              op: 'findFileInput',
-              selector: raw.selector ? S(raw.selector) : '',
-              accept: raw.accept ?? file.type ?? file.name,
-            });
-            if (r.ok) marker = Number(r.value);
-            return r.ok;
-          },
+          async () => (await inPage(tabId, findInput)).ok,
           raw.timeout ?? 8000,
           options,
           'No <input type="file"> found on the page.',
         );
-        const base64 = bytesToBase64(await file.arrayBuffer());
-        const results = await browser.scripting.executeScript({
-          target: { tabId },
-          func: attachFileInPage,
-          args: [String(marker), base64, file.name, guessMime(file.name, file.type)],
-        });
-        const res = results[0]?.result as PageResult | undefined;
-        if (!res?.ok) throw new Error('Could not attach ' + file.name + ' to the file input.');
+        const uploadId = 'upload-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+        const partCount = Math.ceil(file.size / UPLOAD_CHUNK_BYTES);
+        if (partCount > 1) {
+          log(state, 'info', 'Sending ' + file.name + ' to the page in ' + partCount + ' parts (' + (file.size / 1048576).toFixed(1) + ' MB)');
+        }
+        let res: PageResult;
+        try {
+          for (let offset = 0; offset < file.size; offset += UPLOAD_CHUNK_BYTES) {
+            await checkpoint(options);
+            const part = await file.slice(offset, offset + UPLOAD_CHUNK_BYTES).arrayBuffer();
+            const sent = await callInPage(tabId, stashFileChunkInPage, [uploadId, bytesToBase64(part)]);
+            if (!sent.ok) throw new Error('Could not send ' + file.name + ' to the page.');
+          }
+          // Mark the input again: the page may have re-rendered it while the parts were sent.
+          const found = await inPage(tabId, findInput);
+          if (!found.ok) throw new Error('The <input type="file"> disappeared before ' + file.name + ' could be attached.');
+          res = await callInPage(tabId, attachFileInPage, [
+            String(found.value),
+            uploadId,
+            file.name,
+            guessMime(file.name, file.type),
+            file.size,
+          ]);
+        } catch (err) {
+          await callInPage(tabId, discardUploadInPage, [uploadId]).catch(() => undefined);
+          throw err;
+        }
+        if (!res.ok) {
+          throw new Error('Could not attach ' + file.name + ' to the file input' + (res.error ? ': ' + res.error : '') + '.');
+        }
         log(state, 'success', 'Attached file ' + file.name + ' (' + (file.size / 1024).toFixed(0) + ' KB)');
         break;
       }
@@ -952,8 +1037,8 @@ async function execute(tabId: number, raw: Action, state: RunState, depth: numbe
         if (!r.ok) throw new Error('Nothing found to extract: ' + (raw.selector ?? raw.text ?? ''));
         const value = String(r.value ?? '');
         vars[raw.saveAs] = value;
-        state.rows.push({ field: raw.label ?? raw.saveAs, value });
-        options.onData?.([{ field: raw.label ?? raw.saveAs, value }], raw.saveAs);
+        state.data.push({ source: 'extract:' + raw.saveAs, row: { field: raw.label ?? raw.saveAs, value } });
+        publishData(state);
         log(state, 'info', 'Extracted ' + raw.saveAs + ' = ' + JSON.stringify(value.slice(0, 120)));
         break;
       }
@@ -974,9 +1059,12 @@ async function execute(tabId: number, raw: Action, state: RunState, depth: numbe
         const prev = raw.append && Array.isArray(vars[saveAs]) ? (vars[saveAs] as DataRow[]) : [];
         vars[saveAs] = [...prev, ...rows];
         vars[saveAs + 'Count'] = (vars[saveAs] as DataRow[]).length;
-        if (!raw.append) state.rows.length = 0;
-        state.rows.push(...rows);
-        options.onData?.(rows, saveAs);
+        // Without "append", this step replaces the rows it saved earlier under the same name
+        // and leaves every other row (other steps, failed loop items) in the table.
+        const source = 'extractAll:' + saveAs;
+        if (!raw.append) state.data = state.data.filter((d) => d.source !== source);
+        for (const row of rows) state.data.push({ source, row });
+        publishData(state);
         log(state, rows.length ? 'success' : 'warn', 'extractAll ' + selector + ' → ' + rows.length + ' rows');
         break;
       }
@@ -998,26 +1086,39 @@ async function execute(tabId: number, raw: Action, state: RunState, depth: numbe
         const itemVar = raw.itemVar || 'item';
         const indexVar = raw.indexVar || 'index';
         log(state, 'info', 'Loop over ' + items.length + ' item(s)');
+        // The static count includes the loop body once; it really runs once per item.
+        const stepsPerItem = countSteps(raw.steps);
+        state.total += stepsPerItem * (items.length - 1);
+        progress(state);
         for (let i = 0; i < items.length; i++) {
           await checkpoint(options);
           vars[itemVar] = items[i];
           vars[indexVar] = i;
           vars.itemNumber = i + 1;
           vars.itemCount = items.length;
+          const itemDoneBefore = state.done;
+          const itemTotalBefore = state.total;
           try {
             for (const step of raw.steps) await execute(tabId, step, state, depth + 1);
           } catch (err) {
             if (err instanceof AutomationAbortedError) throw err;
             if (!raw.continueOnError) throw err;
+            dropSkippedSteps(state, stepsPerItem, itemDoneBefore, itemTotalBefore);
+            progress(state);
             const label = valueToString(getPathValue(vars, itemVar + '.title')) || String(i + 1);
-            log(state, 'error', 'Item ' + (i + 1) + ' (' + label + ') failed: ' + (err instanceof Error ? err.message : String(err)));
-            state.rows.push({ item: label, result: 'failed', detail: err instanceof Error ? err.message : String(err) });
+            const detail = err instanceof Error ? err.message : String(err);
+            log(state, 'error', 'Item ' + (i + 1) + ' (' + label + ') failed: ' + detail);
+            state.data.push({ source: 'failed', row: { item: label, result: 'failed', detail } });
+            publishData(state);
           }
         }
         break;
       }
       case 'if': {
-        const branch = evaluateCondition(raw.condition, vars) ? raw.then : (raw.else ?? []);
+        const taken = evaluateCondition(raw.condition, vars);
+        const branch = taken ? raw.then : (raw.else ?? []);
+        // Only one branch runs, so take the other one out of the expected total.
+        state.total -= countSteps(taken ? (raw.else ?? []) : raw.then);
         for (const step of branch) await execute(tabId, step, state, depth + 1);
         break;
       }
@@ -1032,6 +1133,8 @@ async function execute(tabId: number, raw: Action, state: RunState, depth: numbe
   } catch (err) {
     if (err instanceof AutomationAbortedError) throw err;
     if (raw.optional) {
+      // An optional loop or branch may have stopped part-way through its nested steps.
+      dropSkippedSteps(state, countSteps([raw]) - 1, doneBefore, totalBefore);
       log(state, 'warn', 'Optional step ' + raw.type + ' skipped: ' + (err instanceof Error ? err.message : String(err)));
     } else {
       throw err;
@@ -1054,7 +1157,7 @@ export async function runScript(
 ): Promise<RunResult> {
   const state: RunState = {
     vars: { ...(options.vars ?? {}) },
-    rows: [],
+    data: [],
     done: 0,
     total: Math.max(1, countSteps(script)),
     options,
@@ -1063,7 +1166,7 @@ export async function runScript(
   for (const action of script) {
     await execute(tabId, action, state, 0);
   }
-  return { vars: state.vars, rows: state.rows };
+  return { vars: state.vars, rows: tableRows(state) };
 }
 
 export async function runScriptOnActiveTab(script: Script, options: RunOptions = {}) {

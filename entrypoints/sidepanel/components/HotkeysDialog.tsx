@@ -21,7 +21,7 @@ interface HotkeysDialogProps {
 
 const GLOBAL_SHORTCUTS = [
   { keys: 'Ctrl+Shift+Y / ⌘+Shift+Y', label: 'Open FlowPilot sidepanel' },
-  { keys: 'Alt+Shift+R', label: 'Run active preset or script' },
+  { keys: 'Alt+Shift+R', label: 'Run active preset or script (opens the sidepanel if closed)' },
   { keys: 'Alt+Shift+P', label: 'Pause / Resume active run' },
   { keys: 'Alt+Shift+S', label: 'Stop active run' },
 ];
@@ -33,7 +33,7 @@ const SIDEPANEL_SHORTCUTS = [
   { keys: 'Alt+1', label: 'Switch to Default #1 (In-Site Game Uploader)' },
   { keys: 'Alt+2', label: 'Switch to Default #2 (In-Site Ops Reviewer)' },
   { keys: 'Alt+3', label: 'Switch to the first custom script' },
-  { keys: 'Alt+E', label: 'Export extracted data (or logs)' },
+  { keys: 'Alt+E', label: 'Export extracted data (or logs) as JSON' },
 ];
 
 function ShortcutRow({ keys, label }: { keys: string; label: string }) {

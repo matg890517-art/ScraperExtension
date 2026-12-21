@@ -155,7 +155,8 @@ export interface RunOptions {
   onLog?: (level: LogLevel, message: string) => void;
   onStep?: (action: Action, depth: number) => void;
   onProgress?: (done: number, total: number) => void;
-  onData?: (rows: DataRow[], source: string) => void;
+  /** Called with the whole Extracted Data table every time it changes. */
+  onData?: (rows: DataRow[]) => void;
   /** Resolve a File for uploadFile from the picked local folder. */
   resolveFile?: (fileVar: string | undefined, fileName: string | undefined, folder: string | undefined, vars: Record<string, unknown>) => Promise<File | null>;
   /** Return items for forEach source "$localFolders". */

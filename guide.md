@@ -1,0 +1,220 @@
+# FlowPilot Guide
+
+FlowPilot runs a list of steps on the web page in your active Chrome tab: click this, type that, wait for this text, collect that table. The steps are plain JSON that you can read and edit. FlowPilot uses the account you are already signed in to on the page. It never asks for a password and never calls a site's API.
+
+This guide is also available inside the extension: click the book icon in the top bar of the side panel.
+
+## 1. Install and open
+
+1. Build the extension with `npm install` and then `npm run build`, or unzip a packaged build.
+2. Open `chrome://extensions` and turn on Developer mode.
+3. Click Load unpacked and pick the folder that contains `manifest.json`. For a local build that is `.output/chrome-mv3`.
+4. Click the FlowPilot toolbar icon, or press `Ctrl+Shift+Y`, to open the side panel.
+
+## 2. The side panel
+
+- **Top bar**: the run status, the Guide button (book icon) and the Keyboard shortcuts button.
+- **Script switcher**: pick a script, or use New, Duplicate, Import JSON, Export JSON, and Reset Default or Delete.
+- **Local folder bar**: appears only when the script reads files from your computer.
+- **Steps / JSON tab**: the steps as a list, and the raw JSON editor.
+- **Extracted Data tab**: everything the script collected, with JSON and CSV export.
+- **Logs tab**: a timestamped line for each thing the script did.
+- **Bottom bar**: Run, Pause or Resume, Stop, the step counter and the elapsed time.
+
+## 3. Run your first script
+
+1. Open any page that has a table and keep that tab active.
+2. In the script switcher choose "Sample: Extract a Table".
+3. Click Run, or press `Ctrl+Enter`.
+4. Open the Extracted Data tab to see the rows, then export them as JSON or CSV.
+
+FlowPilot always works on the tab that was active when you pressed Run. It cannot run on Chrome's own pages such as `chrome://extensions`, the new tab page or the Chrome Web Store.
+
+## 4. Write your own script
+
+Click New, then open the JSON view in the Steps / JSON tab. A script is an array of steps, and each step is an object with a `type`:
+
+```json
+[
+  { "type": "navigate", "url": "/login" },
+  { "type": "waitFor", "text": "Sign in" },
+  { "type": "type", "text": "Email", "value": "demo@example.com" },
+  { "type": "click", "text": "Continue", "match": "exact" },
+  { "type": "log", "message": "Done", "level": "success" }
+]
+```
+
+The editor checks the JSON as you type and shows what is wrong. Two fields work on every step:
+
+- `note`: a comment shown in the Steps list, because JSON has no comments.
+- `optional`: when `true`, a failure of the step is logged as a warning and the run continues.
+
+## 5. How FlowPilot finds elements
+
+**By text.** `click` looks for a button, link, tab or similar control by its visible text, its `aria-label` or its title. `match` controls how strict that is:
+
+- `exact`: the whole label must equal the text.
+- `contains`: the label only has to include the text. The shortest match wins.
+- `auto` (the default): tries `exact` first, then `contains`.
+
+**By label.** `type` and `select` find a field by its `<label>`, `aria-label`, placeholder, `name` or `id`.
+
+**By CSS selector.** `clickSelector`, `typeSelector` and `waitForSelector` take a selector such as `button.primary` or `a[href*="tab=store"]`. Use them when the text is ambiguous or changes.
+
+If several elements match, `index` picks one, counting from 0. Text matching ignores upper and lower case and extra spaces. Hidden elements are skipped.
+
+Each step keeps retrying until its `timeout` runs out, so you rarely need a fixed `wait`. The defaults are 8 seconds for clicking and typing, 10 seconds for `waitFor` and `waitForSelector`, and 30 seconds for `navigate`. Timeouts are in milliseconds.
+
+## 6. Actions
+
+| Action | What it does |
+| --- | --- |
+| `click` | Clicks a control found by text. Fields: `text`, `match`, `index`, `timeout`. |
+| `clickSelector` | Clicks the element matching `selector`. Fields: `selector`, `index`, `timeout`. |
+| `type` | Types `value` into the field labelled `text`. Replaces the content unless `clear` is `false`. |
+| `typeSelector` | Types `value` into the field matching `selector`. |
+| `select` | Picks `value` in the dropdown or chip group named by `target` or `selector`. |
+| `uploadFile` | Attaches a file from the picked local folder to a file input. See section 8. |
+| `navigate` | Opens `url` in the tab. A path starting with `/` stays on the current site. |
+| `wait` | Pauses for `ms` milliseconds. |
+| `waitFor` | Waits until the page shows `text`, or no longer shows it with `hidden`. |
+| `waitForSelector` | Waits until `selector` appears, or disappears with `hidden`. |
+| `scroll` | Scrolls `to` the `top` or `bottom`, by `y` pixels, or to `selector`. `times` repeats it. |
+| `pressKey` | Sends `key`, for example `Enter` or `Escape`, to a field or the focused element. |
+| `extract` | Saves one element's text or `attribute` into the variable `saveAs`. |
+| `extractAll` | Collects a row for every element matching `selector`. See section 9. |
+| `setVar` | Sets the variable `name` to `value`. |
+| `forEach` | Runs `steps` once for each item. `loop` is the same action. |
+| `if` | Runs `then` or `else` depending on `condition`. |
+| `log` | Writes `message` to the log with a `level`. |
+
+`httpRequest` and `api` steps are rejected on purpose, so a script can only do what you could do on the page yourself.
+
+## 7. Variables, loops and conditions
+
+Any text field can contain placeholders such as `{{name}}` or `{{item.title}}`. They are filled in when the step runs. `extract` and `setVar` create variables, and `extractAll` creates a list plus a count named after it, for example `rows` and `rowsCount`.
+
+A `forEach` gets its items from one of three places:
+
+- `"source": "$localFolders"`: the game folders inside the folder you picked.
+- `"items": [...]`: a list written in the script.
+- `"itemsVar": "rows"`: a list saved earlier.
+
+Inside the loop you can use `{{item}}`, `{{index}}`, `{{itemNumber}}` and `{{itemCount}}`. Set `continueOnError` to `true` to carry on with the next item when one fails.
+
+An `if` tests one variable:
+
+```json
+{ "type": "if",
+  "condition": { "var": "rowsCount", "op": "gt", "value": 0 },
+  "then": [{ "type": "log", "message": "Found {{rowsCount}} rows" }],
+  "else": [{ "type": "log", "message": "Nothing found", "level": "warn" }] }
+```
+
+The operators are `exists`, `notExists`, `truthy`, `falsy`, `eq`, `neq`, `contains`, `notContains`, `gt` and `lt`. Text comparisons ignore upper and lower case. `gt` and `lt` compare numbers.
+
+## 8. Local folders and file uploads
+
+A web page cannot read your disk, so FlowPilot asks you to pick a folder. Click Pick Local Folder and choose the folder that holds your game folders. Each game folder may contain:
+
+- `README.md` with the game's details.
+- A cover image named `cover.png`, `cover.jpg` or `cover.webp`.
+- A `.zip` build. If there are several, the one with `darehop` in its name is used.
+
+Game folders can sit directly in the picked folder or one level down, inside a studio folder. FlowPilot reads these lines from `README.md`:
+
+```markdown
+- **Title:** Sky Hopper
+- **One line about it:** Hop between clouds and dodge the birds.
+- **Main category:** Arcade
+- **Tags:** jump, casual, endless
+- **Orientation:** Portrait
+- **Age rating:** Everyone
+- **Version:** 1.1.0
+
+## Description
+A longer description. It can run over several lines.
+
+## Controls
+- Tap or press Space to hop.
+```
+
+A missing line gets a default: the title comes from the folder name, the category is Arcade, the orientation is Landscape, the age rating is Everyone and the version is 1.1.0.
+
+In a loop over `$localFolders`, each item offers `{{item.folderName}}`, `{{item.title}}`, `{{item.shortDescription}}`, `{{item.description}}`, `{{item.controls}}`, `{{item.category}}`, `{{item.tags}}`, `{{item.orientation}}`, `{{item.ageRating}}` and `{{item.version}}`, plus the files `item.zipFile` and `item.coverFile`.
+
+To attach a file, point `uploadFile` at one of those files:
+
+```json
+{ "type": "uploadFile", "fileVar": "item.zipFile", "accept": "zip" }
+```
+
+`accept` tells FlowPilot which file input to use when the page has more than one: `zip` or `image`. You can also give a `selector`. Files larger than 4 MB are sent to the page in parts and joined there, so large builds work; the log shows how many parts were sent.
+
+The folder is only read after you pick it, and you have to pick it again each time you reopen the side panel.
+
+## 9. Extracted Data
+
+`extract` adds one row with a field name and its value. `extractAll` adds one row per matching element:
+
+- For table rows, the columns are named after the table's header cells.
+- The first link inside each row is added as `link`.
+- `fields` lets you choose your own columns, each with a selector inside the row, an `attribute` or a table `column` name.
+- `limit` stops after that many rows.
+
+When an `extractAll` step runs again with the same `saveAs`, it replaces the rows it saved before. Add `"append": true` to keep them and add the new rows, for example when you collect one page per loop pass. Rows from other steps are never removed.
+
+When a loop item fails and the loop has `continueOnError`, a row with `result` set to `failed` and the reason in `detail` is added, so you can see what needs another try.
+
+Use the JSON and CSV buttons to export the table. `Alt+E` exports it as JSON, or exports the logs when the table is empty.
+
+## 10. Running a script
+
+- **Run** starts the selected script on the active tab.
+- **Pause** holds the run between steps and during waits. **Resume** continues from the same place.
+- **Stop** ends the run. Steps already done are not undone.
+
+The counter shows steps done out of steps expected. The expected number grows when a loop finds out how many items it has, and shrinks when a branch or a failed item skips steps, so it may change during a run.
+
+## 11. Hotkeys
+
+These work anywhere in Chrome. You can change them at `chrome://extensions/shortcuts`.
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+Shift+Y` | Open the side panel |
+| `Alt+Shift+R` | Run the selected script. Opens the side panel first if it is closed. |
+| `Alt+Shift+P` | Pause or resume |
+| `Alt+Shift+S` | Stop |
+
+These work while the side panel has focus:
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+Enter` | Run the selected script |
+| `Alt+P` | Pause or resume |
+| `Esc` or `Alt+S` | Stop |
+| `Alt+1` | Switch to preset #1 |
+| `Alt+2` | Switch to preset #2 |
+| `Alt+3` | Switch to the first custom script |
+| `Alt+E` | Export extracted data, or logs, as JSON |
+
+On a Mac use `⌘` in place of `Ctrl`.
+
+## 12. The two DareHop presets
+
+**#1 DareHop In-Site Game Uploader.** Sign in to `dev.darehop.com`, keep that tab active, pick your upload folder and press Run. For each game folder with a `.zip` it creates the game, fills the store page from `README.md`, and submits the build for review. Folders without a `.zip` are skipped. At the end it collects the Uploads table.
+
+**#2 DareHop In-Site Ops Reviewer.** Open a DareHop games, uploads or review list and press Run. It scrolls to load every row and collects the table into Extracted Data.
+
+Both are ordinary scripts. If DareHop renames a button or field, edit that step in the JSON view. Reset Default brings the original back.
+
+## 13. Troubleshooting
+
+- **"Could not find clickable element"**: check the exact text on the page, try `"match": "contains"`, or switch to `clickSelector`.
+- **A step runs before the page is ready**: put a `waitFor` or `waitForSelector` before it, or raise its `timeout`.
+- **Typing has no effect**: target the field with `typeSelector`, and check the field is not inside an iframe. FlowPilot works in the top page only.
+- **"This script uses the local folder"**: click Pick Local Folder. The folder has to be picked again after the side panel is reopened.
+- **A dropdown does not change**: use `select` with `target` set to the dropdown's label, and `value` set to the option text as shown.
+- **Nothing happens on Run**: the active tab may be a Chrome page, where extensions cannot run. Switch to a normal web page.
+- **One game failed in the uploader**: look for its `failed` row in Extracted Data, fix the cause and run again with only that folder.
