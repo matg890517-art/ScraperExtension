@@ -80,39 +80,20 @@ function stepCount(n: number): string {
 }
 
 function NumberBadge({ index }: { index: number }) {
-  return (
-    <Stack
-      sx={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        flexShrink: 0,
-        minWidth: 24,
-        height: 22,
-        px: 0.5,
-        borderRadius: 0.75,
-        fontSize: 11,
-        fontWeight: 700,
-        color: 'primary.lighter',
-        bgcolor: 'primary.darker',
-      }}
-    >
-      {index + 1}
-    </Stack>
-  );
+  return <Chip variant="index" label={index + 1} />;
 }
 
 function Note({ text }: { text?: string }) {
   if (!text) return null;
   return (
-    <Typography variant="caption" sx={{ display: 'block', fontSize: '0.66rem', fontStyle: 'italic', color: 'info.light' }}>
+    <Typography variant="hint" sx={{ display: 'block', fontStyle: 'italic', color: 'info.light' }}>
       {text}
     </Typography>
   );
 }
 
 function OptionalChip() {
-  return <Chip size="small" variant="outlined" label="optional" sx={{ height: 18, fontSize: '0.62rem' }} />;
+  return <Chip size="tiny" variant="outlined" label="optional" />;
 }
 
 /** A variable name or value, set apart from the words around it. */
@@ -124,10 +105,10 @@ function Token({ children }: { children: ReactNode }) {
         px: 0.5,
         py: '1px',
         borderRadius: 0.5,
-        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-        fontSize: '0.68rem',
+        typography: 'hint',
+        fontFamily: 'fontFamilyCode',
         color: 'text.primary',
-        bgcolor: 'rgba(145, 158, 171, 0.16)',
+        bgcolor: 'action.selected',
         overflowWrap: 'anywhere',
         boxDecorationBreak: 'clone',
         WebkitBoxDecorationBreak: 'clone',
@@ -139,7 +120,7 @@ function Token({ children }: { children: ReactNode }) {
 }
 
 function NeedsFixingChip() {
-  return <Chip size="small" color="error" variant="outlined" label="fix" sx={{ height: 18, fontSize: '0.62rem' }} />;
+  return <Chip size="tiny" color="error" variant="outlined" label="fix" />;
 }
 
 /** The line that shows a step. With editing on, clicking it opens or closes the step's form. */
@@ -166,23 +147,7 @@ function AddStepButton({ listPath, index, label = 'Add step' }: { listPath: Step
   const editing = useContext(StepEditingContext);
   if (!editing) return null;
   return (
-    <Button
-      size="small"
-      startIcon={<AddRoundedIcon sx={{ fontSize: 15 }} />}
-      onClick={(e) => editing.add(listPath, index, e.currentTarget)}
-      sx={{
-        alignSelf: 'flex-start',
-        minHeight: 26,
-        py: 0,
-        px: 1,
-        fontSize: '0.68rem',
-        fontWeight: 600,
-        color: 'text.secondary',
-        border: '1px dashed',
-        borderColor: 'divider',
-        '& .MuiButton-startIcon': { mr: 0.4 },
-      }}
-    >
+    <Button variant="dashed" size="dense" startIcon={<AddRoundedIcon />} onClick={(e) => editing.add(listPath, index, e.currentTarget)} sx={{ alignSelf: 'flex-start' }}>
       {label}
     </Button>
   );
@@ -201,25 +166,28 @@ function StepRow({ action, index, path, siblings, active }: Props & { active: bo
         borderColor: active ? 'primary.main' : broken ? 'error.main' : open ? 'text.secondary' : 'divider',
         borderRadius: 1,
         overflow: 'hidden',
-        bgcolor: active ? 'rgba(0, 167, 111, 0.12)' : 'background.default',
+        bgcolor: active ? (theme) => alpha(theme.palette.primary.main, 0.12) : 'background.default',
       }}
     >
       <StepHeader onClick={editing ? () => editing.toggle(path) : undefined} expanded={open}>
         <NumberBadge index={index} />
         <Stack sx={{ flex: 1, minWidth: 0 }} spacing={0}>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', overflowWrap: 'anywhere', fontSize: '0.72rem' }}>
+          <Typography variant="small" color="text.secondary" sx={{ display: 'block', overflowWrap: 'anywhere' }}>
             {summarizeAction(action)}
           </Typography>
           <Note text={action.note} />
         </Stack>
         {broken && <NeedsFixingChip />}
         {action.optional && <OptionalChip />}
-        <Chip size="small" variant="outlined" color={active ? 'primary' : 'default'} label={action.type} sx={{ height: 20, fontSize: '0.66rem' }} />
+        <Chip size="small" variant="outlined" color={active ? 'primary' : 'default'} label={action.type} />
       </StepHeader>
       {open && <StepEditor action={action} path={path} siblings={siblings} />}
     </Box>
   );
 }
+
+/** The theme colors a block or a lane can take. */
+type Tone = 'info' | 'success' | 'warning' | 'error';
 
 type Lane = {
   /** The property of the step that holds this lane's steps. */
@@ -227,7 +195,7 @@ type Lane = {
   /** Shown as a tag above the lane's steps. */
   label: string;
   hint: string;
-  color: string;
+  tone: Tone;
   steps: Action[];
 };
 
@@ -241,12 +209,14 @@ function ControlBlock({
   path,
   siblings,
   activeAction,
-  accent,
+  tone,
   keyword,
   summary,
   lanes,
   footer,
-}: Props & { accent: string; keyword: string; summary: ReactNode; lanes: Lane[]; footer?: ReactNode }) {
+}: Props & { tone: Tone; keyword: string; summary: ReactNode; lanes: Lane[]; footer?: ReactNode }) {
+  const { palette } = useTheme();
+  const accent = palette[tone].main;
   const editing = useContext(StepEditingContext);
   const key = pathKey(path);
   const open = editing?.openKey === key;
@@ -265,24 +235,8 @@ function ControlBlock({
       <StepHeader onClick={editing ? () => editing.toggle(path) : undefined} expanded={open} sx={{ bgcolor: alpha(accent, running ? 0.24 : 0.13) }}>
         <NumberBadge index={index} />
         <Stack sx={{ flex: 1, minWidth: 0 }} spacing={0}>
-          <Typography variant="caption" sx={{ display: 'block', overflowWrap: 'anywhere', fontSize: '0.72rem', lineHeight: 1.7, color: 'text.primary' }}>
-            <Box
-              component="span"
-              sx={{
-                display: 'inline-block',
-                mr: 0.75,
-                px: 0.6,
-                borderRadius: 0.5,
-                fontSize: '0.62rem',
-                fontWeight: 800,
-                lineHeight: 1.6,
-                letterSpacing: '0.06em',
-                color: 'grey.900',
-                bgcolor: accent,
-              }}
-            >
-              {keyword}
-            </Box>
+          <Typography variant="small" sx={{ display: 'block', overflowWrap: 'anywhere', lineHeight: 1.7, color: 'text.primary' }}>
+            <Chip variant="tag" color={tone} label={keyword} sx={{ mr: 0.75 }} />
             {summary}
           </Typography>
           <Note text={action.note} />
@@ -293,31 +247,16 @@ function ControlBlock({
       {open && <StepEditor action={action} path={path} siblings={siblings} />}
       <Stack spacing={0.9} sx={{ pl: 0.75, pr: 0.6, py: 0.75 }}>
         {lanes.map((lane) => (
-          <Box key={lane.label} sx={{ pl: 0.75, borderLeft: 2, borderColor: alpha(lane.color, 0.6) }}>
+          <Box key={lane.label} sx={{ pl: 0.75, borderLeft: 2, borderColor: alpha(palette[lane.tone].light, 0.6) }}>
             <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', mb: 0.6 }}>
-              <Box
-                sx={{
-                  px: 0.6,
-                  border: 1,
-                  borderColor: alpha(lane.color, 0.6),
-                  borderRadius: 0.5,
-                  fontSize: '0.6rem',
-                  fontWeight: 800,
-                  lineHeight: 1.6,
-                  letterSpacing: '0.06em',
-                  color: lane.color,
-                  bgcolor: alpha(lane.color, 0.1),
-                }}
-              >
-                {lane.label}
-              </Box>
-              <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.64rem' }}>
+              <Chip variant="lane" color={lane.tone} label={lane.label} />
+              <Typography variant="hint" color="text.secondary">
                 {lane.hint} · {stepCount(lane.steps.length)}
               </Typography>
             </Stack>
             <Stack spacing={0.6}>
               {lane.steps.length === 0 && (
-                <Typography variant="caption" color="text.disabled" sx={{ fontSize: '0.66rem', fontStyle: 'italic' }}>
+                <Typography variant="hint" color="text.disabled" sx={{ fontStyle: 'italic' }}>
                   Nothing to do here.
                 </Typography>
               )}
@@ -335,11 +274,10 @@ function ControlBlock({
 }
 
 function IfBlock({ action, index, path, siblings, activeAction }: Props & { action: IfAction }) {
-  const { palette } = useTheme();
   const { condition } = action;
   const hasElse = Boolean(action.else?.length);
-  const lanes: Lane[] = [{ key: 'then', label: 'THEN', hint: 'when it is true', color: palette.success.light, steps: action.then }];
-  if (hasElse) lanes.push({ key: 'else', label: 'ELSE', hint: 'otherwise', color: palette.error.light, steps: action.else ?? [] });
+  const lanes: Lane[] = [{ key: 'then', label: 'THEN', hint: 'when it is true', tone: 'success', steps: action.then }];
+  if (hasElse) lanes.push({ key: 'else', label: 'ELSE', hint: 'otherwise', tone: 'error', steps: action.else ?? [] });
   return (
     <ControlBlock
       action={action}
@@ -347,7 +285,7 @@ function IfBlock({ action, index, path, siblings, activeAction }: Props & { acti
       path={path}
       siblings={siblings}
       activeAction={activeAction}
-      accent={palette.warning.main}
+      tone="warning"
       keyword="IF"
       lanes={lanes}
       footer={hasElse ? undefined : <AddStepButton listPath={[...path, 'else']} index={0} label="Add an ELSE branch" />}
@@ -367,7 +305,6 @@ function IfBlock({ action, index, path, siblings, activeAction }: Props & { acti
 }
 
 function LoopBlock({ action, index, path, siblings, activeAction }: Props & { action: LoopAction }) {
-  const { palette } = useTheme();
   return (
     <ControlBlock
       action={action}
@@ -375,9 +312,9 @@ function LoopBlock({ action, index, path, siblings, activeAction }: Props & { ac
       path={path}
       siblings={siblings}
       activeAction={activeAction}
-      accent={palette.info.main}
+      tone="info"
       keyword="REPEAT"
-      lanes={[{ key: 'steps', label: 'DO', hint: 'once per ' + (action.itemVar ?? 'item'), color: palette.info.light, steps: action.steps }]}
+      lanes={[{ key: 'steps', label: 'DO', hint: 'once per ' + (action.itemVar ?? 'item'), tone: 'info', steps: action.steps }]}
       summary={
         <>
           for each <Token>{action.itemVar ?? 'item'}</Token> in <Token>{loopSource(action)}</Token>

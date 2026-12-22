@@ -452,7 +452,7 @@ export default function App() {
           <Typography variant="subtitle2" sx={{ lineHeight: 1.2 }} noWrap>
             FlowPilot
           </Typography>
-          <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.68rem' }} noWrap>
+          <Typography variant="hint" color="text.secondary" noWrap>
             {elapsedMs > 0 ? 'Elapsed ' + formatElapsed(elapsedMs) : 'In-site JSON automation'}
           </Typography>
         </Stack>
@@ -461,7 +461,6 @@ export default function App() {
           label={status}
           variant="outlined"
           color={status === 'Completed' ? 'success' : status === 'Failed' ? 'error' : status === 'Paused' || status === 'Stopped' ? 'warning' : running ? 'info' : 'default'}
-          sx={{ height: 22, fontSize: '0.68rem' }}
         />
         <Tooltip title="Guide">
           <IconButton size="small" onClick={() => setGuideOpen(true)} aria-label="Open the guide">
@@ -490,10 +489,10 @@ export default function App() {
               setError('');
             }}
             // minWidth 0 lets a long script name shrink with an ellipsis instead of pushing the buttons off a narrow panel.
-            sx={{ minWidth: 0, fontSize: '0.8rem', '& .MuiSelect-select': { py: 0.75 } }}
+            sx={{ minWidth: 0 }}
           >
             {scripts.map((s) => (
-              <MenuItem key={s.id} value={s.id} sx={{ fontSize: '0.8rem' }}>
+              <MenuItem key={s.id} value={s.id}>
                 {s.name}
               </MenuItem>
             ))}
@@ -553,11 +552,10 @@ export default function App() {
             value={active.name}
             disabled={running}
             onChange={(e) => renameActive(e.target.value)}
-            sx={{ '& .MuiInputBase-input': { py: 0.6, fontSize: '0.78rem' } }}
           />
         )}
         {active?.description && (
-          <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>
+          <Typography variant="small" color="text.secondary">
             {active.description}
           </Typography>
         )}
@@ -565,11 +563,11 @@ export default function App() {
 
       {needsFolder && (
         <Stack spacing={0.5} sx={{ px: 1.5, pt: 1 }}>
-          <Button variant="outlined" size="small" fullWidth disabled={running} startIcon={<FolderOpenRoundedIcon />} onClick={pickFolder} sx={{ minHeight: 34 }}>
+          <Button variant="outlined" fullWidth disabled={running} startIcon={<FolderOpenRoundedIcon />} onClick={pickFolder}>
             {folderName ? 'Folder: ' + folderName : 'Pick Local Folder'}
           </Button>
           {folderName && (
-            <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>
+            <Typography variant="small" color="text.secondary">
               {plural(folderSummary.folders, 'folder')} · {plural(folderSummary.files, 'file')}
             </Typography>
           )}
@@ -580,7 +578,7 @@ export default function App() {
         value={tab}
         onChange={(_, v) => setTab(v)}
         variant="fullWidth"
-        sx={{ mt: 1, minHeight: 34, borderBottom: 1, borderColor: 'divider', '& .MuiTab-root': { minHeight: 34, py: 0.5, fontSize: '0.74rem', textTransform: 'none' } }}
+        sx={{ mt: 1, borderBottom: 1, borderColor: 'divider' }}
       >
         <Tab label="Steps / JSON" />
         <Tab label={'Extracted Data (' + rows.length + ')'} />
@@ -589,7 +587,7 @@ export default function App() {
 
       <Stack sx={{ flex: 1, p: 1.5, overflowY: 'auto' }} spacing={1}>
         {error && (
-          <Alert severity="error" onClose={() => setError('')} sx={{ py: 0.5, fontSize: '0.75rem' }}>
+          <Alert severity="error" onClose={() => setError('')}>
             {error}
           </Alert>
         )}
@@ -598,7 +596,7 @@ export default function App() {
         {tab === 2 && (
           <Stack spacing={0.75}>
             <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <Button size="small" variant="text" disabled={!logs.length} onClick={() => downloadJson('flowpilot-logs-' + stamp() + '.json', logs)} sx={{ minHeight: 26, fontSize: '0.7rem' }}>
+              <Button size="dense" variant="text" disabled={!logs.length} onClick={() => downloadJson('flowpilot-logs-' + stamp() + '.json', logs)}>
                 Export logs
               </Button>
             </Box>
@@ -611,10 +609,10 @@ export default function App() {
         {(running || progress.total > 0) && (
           <Box>
             <Stack direction="row" sx={{ justifyContent: 'space-between', mb: 0.4 }}>
-              <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>
+              <Typography variant="small" color="text.secondary">
                 Step {progress.done} / {progress.total}
               </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>
+              <Typography variant="small" color="text.secondary">
                 {pct}% · {formatElapsed(elapsedMs)}
               </Typography>
             </Stack>
@@ -624,7 +622,7 @@ export default function App() {
         <Stack direction="row" spacing={1}>
           <Tooltip title="Run (Ctrl/⌘+Enter · Global: Alt+Shift+R)">
             <span style={{ flex: 1 }}>
-              <Button fullWidth variant="contained" size="small" startIcon={<PlayArrowRoundedIcon />} onClick={handleRun} disabled={running} sx={{ minHeight: 38 }}>
+              <Button fullWidth variant="contained" startIcon={<PlayArrowRoundedIcon />} onClick={handleRun} disabled={running}>
                 {running ? (paused ? 'Paused' : 'Running…') : 'Run'}
               </Button>
             </span>
@@ -636,7 +634,7 @@ export default function App() {
           </Tooltip>
           <Tooltip title="Stop (Esc / Alt+S · Global: Alt+Shift+S)">
             <span>
-              <Button variant="outlined" color="error" size="small" onClick={handleStop} disabled={!running} sx={{ minHeight: 38, minWidth: 44, px: 1 }} aria-label="Stop">
+              <Button variant="outlined" color="error" onClick={handleStop} disabled={!running} sx={{ minWidth: 44, px: 1 }} aria-label="Stop">
                 <StopRoundedIcon />
               </Button>
             </span>
@@ -655,10 +653,9 @@ function IconButtonLike({ paused, running, onClick }: { paused: boolean; running
     <Button
       variant="outlined"
       color={paused ? 'warning' : 'inherit'}
-      size="small"
       onClick={onClick}
       disabled={!running}
-      sx={{ minHeight: 38, minWidth: 44, px: 1 }}
+      sx={{ minWidth: 44, px: 1 }}
       aria-label={paused ? 'Resume' : 'Pause'}
     >
       {paused ? <PlayArrowRoundedIcon /> : <PauseRoundedIcon />}

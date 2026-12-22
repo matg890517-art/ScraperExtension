@@ -39,15 +39,13 @@ export default function ExtractedDataPanel({ rows }: { rows: DataRow[] }) {
           placeholder={'Filter ' + rows.length + ' rows...'}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          sx={{ '& .MuiInputBase-input': { py: 0.6, fontSize: '0.78rem' } }}
         />
         <Button
           size="small"
           variant="outlined"
           disabled={!rows.length}
-          startIcon={<DownloadRoundedIcon sx={{ fontSize: 15 }} />}
+          startIcon={<DownloadRoundedIcon />}
           onClick={() => downloadJson('flowpilot-data-' + stamp() + '.json', rows)}
-          sx={{ minHeight: 32, px: 1, fontSize: '0.72rem' }}
         >
           JSON
         </Button>
@@ -55,9 +53,8 @@ export default function ExtractedDataPanel({ rows }: { rows: DataRow[] }) {
           size="small"
           variant="outlined"
           disabled={!rows.length}
-          startIcon={<DownloadRoundedIcon sx={{ fontSize: 15 }} />}
+          startIcon={<DownloadRoundedIcon />}
           onClick={() => downloadCsv('flowpilot-data-' + stamp() + '.csv', rows)}
-          sx={{ minHeight: 32, px: 1, fontSize: '0.72rem' }}
         >
           CSV
         </Button>
@@ -67,10 +64,10 @@ export default function ExtractedDataPanel({ rows }: { rows: DataRow[] }) {
           <TableHead>
             <TableRow>
               {columns.length === 0 ? (
-                <TableCell sx={{ fontSize: '0.7rem' }}>Extracted Data</TableCell>
+                <TableCell>Extracted Data</TableCell>
               ) : (
                 columns.map((c) => (
-                  <TableCell key={c} sx={{ fontSize: '0.7rem', py: 0.6, px: 1, whiteSpace: 'nowrap' }}>
+                  <TableCell key={c} sx={{ whiteSpace: 'nowrap' }}>
                     {c}
                   </TableCell>
                 ))
@@ -92,7 +89,7 @@ export default function ExtractedDataPanel({ rows }: { rows: DataRow[] }) {
               filtered.map((r, i) => (
                 <TableRow key={i} hover>
                   {columns.map((c) => (
-                    <TableCell key={c} sx={{ fontSize: '0.7rem', py: 0.5, px: 1, maxWidth: 220, overflowWrap: 'anywhere' }}>
+                    <TableCell key={c} sx={{ maxWidth: 220, overflowWrap: 'anywhere' }}>
                       {String(r[c] ?? '')}
                     </TableCell>
                   ))}

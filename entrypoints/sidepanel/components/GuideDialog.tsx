@@ -44,7 +44,6 @@ export default function GuideDialog({ open, onClose }: GuideDialogProps) {
               variant="outlined"
               label={s.text}
               onClick={() => jumpTo(s.id)}
-              sx={{ height: 22, fontSize: '0.68rem' }}
             />
           ))}
         </Stack>

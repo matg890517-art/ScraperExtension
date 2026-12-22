@@ -16,11 +16,12 @@ interface LiveLogPanelProps {
   onClear: () => void;
 }
 
+/** Theme colors, by log level. */
 const LEVEL_COLOR: Record<LogLevel, string> = {
-  info: '#919EAB',
-  success: '#77ED8B',
-  warn: '#FFD666',
-  error: '#FFAC82',
+  info: 'text.secondary',
+  success: 'success.light',
+  warn: 'warning.light',
+  error: 'error.light',
 };
 
 function formatTime(ts: number): string {
@@ -57,7 +58,7 @@ export default function LiveLogPanel({ logs, onClear }: LiveLogPanelProps) {
           maxHeight: 420,
           display: 'flex',
           flexDirection: 'column',
-          bgcolor: '#0F141A',
+          bgcolor: 'background.sunken',
           borderColor: 'divider',
           overflow: 'hidden',
         }}
@@ -100,9 +101,7 @@ export default function LiveLogPanel({ logs, onClear }: LiveLogPanelProps) {
             flex: 1,
             overflowY: 'auto',
             p: 1,
-            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-            fontSize: '0.72rem',
-            lineHeight: 1.5,
+            typography: 'code',
           }}
         >
           {logs.length === 0 ? (

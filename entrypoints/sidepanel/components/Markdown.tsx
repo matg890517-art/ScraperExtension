@@ -103,7 +103,7 @@ export function parseMarkdown(source: string): MarkdownBlock[] {
 const INLINE = /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([^)\s]+\))/g;
 
 const codeSx = {
-  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+  fontFamily: 'fontFamilyCode',
   fontSize: '0.92em',
   px: 0.5,
   py: 0.1,
@@ -138,7 +138,7 @@ function renderInline(text: string): ReactNode[] {
   });
 }
 
-const bodySx = { fontSize: '0.78rem', lineHeight: 1.6 } as const;
+const bodySx = { typography: 'compact' } as const;
 
 function renderBlock(block: MarkdownBlock, key: number): ReactNode {
   switch (block.kind) {
@@ -149,8 +149,8 @@ function renderBlock(block: MarkdownBlock, key: number): ReactNode {
           key={key}
           id={block.id}
           component={top ? 'h1' : block.level === 2 ? 'h2' : 'h3'}
+          variant={top ? 'h6' : block.level === 2 ? 'subtitle2' : 'compact'}
           sx={{
-            fontSize: top ? '1.05rem' : block.level === 2 ? '0.9rem' : '0.8rem',
             fontWeight: 700,
             lineHeight: 1.3,
             mt: top ? 0 : block.level === 2 ? 2.5 : 1.5,
@@ -185,16 +185,14 @@ function renderBlock(block: MarkdownBlock, key: number): ReactNode {
           key={key}
           component="pre"
           sx={{
-            fontFamily: codeSx.fontFamily,
-            fontSize: '0.7rem',
-            lineHeight: 1.5,
+            typography: 'code',
             m: 0,
             mb: 1,
             p: 1,
             borderRadius: 1,
             border: 1,
             borderColor: 'divider',
-            bgcolor: '#0F141A',
+            bgcolor: 'background.sunken',
             overflowX: 'auto',
           }}
         >
@@ -208,7 +206,7 @@ function renderBlock(block: MarkdownBlock, key: number): ReactNode {
             <TableHead>
               <TableRow>
                 {block.header.map((cell, i) => (
-                  <TableCell key={i} sx={{ fontSize: '0.7rem', fontWeight: 700, py: 0.6, px: 1 }}>
+                  <TableCell key={i} sx={{ fontWeight: 700 }}>
                     {renderInline(cell)}
                   </TableCell>
                 ))}
@@ -221,10 +219,7 @@ function renderBlock(block: MarkdownBlock, key: number): ReactNode {
                     <TableCell
                       key={c}
                       sx={{
-                        fontSize: '0.72rem',
                         lineHeight: 1.5,
-                        py: 0.6,
-                        px: 1,
                         verticalAlign: 'top',
                         // Keep the short first column (action or shortcut) on one line.
                         ...(c === 0 && { whiteSpace: 'nowrap', '& code': { overflowWrap: 'normal' } }),

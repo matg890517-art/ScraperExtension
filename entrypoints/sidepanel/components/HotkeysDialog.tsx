@@ -50,12 +50,7 @@ function ShortcutRow({ keys, label }: { keys: string; label: string }) {
         size="small"
         variant="outlined"
         label={keys}
-        sx={{
-          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-          fontSize: '0.68rem',
-          height: 22,
-          flexShrink: 0,
-        }}
+        sx={{ fontFamily: 'fontFamilyCode', flexShrink: 0 }}
       />
     </Stack>
   );
@@ -112,7 +107,7 @@ export default function HotkeysDialog({ open, onClose }: HotkeysDialogProps) {
                 <ShortcutRow key={s.keys} keys={s.keys} label={s.label} />
               ))}
             </Stack>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75, fontSize: '0.68rem' }}>
+            <Typography variant="hint" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
               Plain keys are ignored while typing in inputs, except Ctrl/⌘+Enter and Esc.
             </Typography>
           </Box>
@@ -124,11 +119,10 @@ export default function HotkeysDialog({ open, onClose }: HotkeysDialogProps) {
           variant="text"
           endIcon={<OpenInNewRoundedIcon sx={{ fontSize: 14 }} />}
           onClick={openChromeShortcuts}
-          sx={{ minHeight: 32, fontSize: '0.75rem' }}
         >
           Customize in Chrome
         </Button>
-        <Button size="small" variant="contained" onClick={onClose} sx={{ minHeight: 32 }}>
+        <Button size="small" variant="contained" onClick={onClose}>
           Done
         </Button>
       </DialogActions>

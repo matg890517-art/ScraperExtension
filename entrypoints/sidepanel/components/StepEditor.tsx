@@ -16,9 +16,8 @@ type Props = {
   siblings: number;
 };
 
-const inputSx = { fontSize: '0.75rem' };
-const labelSx = { fontSize: '0.8rem' };
-const mono = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+/** Labels stay above the field, so a placeholder can show what an empty field means. */
+const labelAbove = { inputLabel: { shrink: true } };
 
 function asText(value: unknown): string {
   if (value === undefined || value === null) return '';
@@ -57,7 +56,7 @@ function JsonField({ def, value, onChange }: { def: FieldDef; value: unknown; on
           setProblem(err instanceof SyntaxError ? 'Not valid JSON yet.' : err instanceof Error ? err.message : 'Not valid JSON yet.');
         }
       }}
-      slotProps={{ inputLabel: { shrink: true, sx: labelSx }, input: { sx: { ...inputSx, fontFamily: mono } } }}
+      slotProps={{ ...labelAbove, input: { sx: { fontFamily: 'fontFamilyCode' } } }}
     />
   );
 }
@@ -88,7 +87,7 @@ function ValueField({ def, value, onChange }: { def: FieldDef; value: unknown; o
         }
         onChange(text);
       }}
-      slotProps={{ inputLabel: { shrink: true, sx: labelSx }, input: { sx: inputSx } }}
+      slotProps={labelAbove}
     />
   );
 }
@@ -103,7 +102,6 @@ function Field({ def, action, onChange }: { def: FieldDef; action: Action; onCha
     return (
       <FormControlLabel
         sx={{ ml: -0.5, mr: 0 }}
-        slotProps={{ typography: { sx: { fontSize: '0.74rem' } } }}
         control={<Switch size="small" checked={checked} onChange={(_, on) => onChange(on === fallback ? undefined : on)} />}
         label={def.label}
       />
@@ -122,10 +120,10 @@ function Field({ def, action, onChange }: { def: FieldDef; action: Action; onCha
         label={def.label}
         value={typeof value === 'string' ? value : ''}
         onChange={(e) => onChange(e.target.value === '' && !always ? undefined : e.target.value)}
-        slotProps={{ inputLabel: { shrink: true, sx: labelSx }, select: { displayEmpty: true, sx: inputSx } }}
+        slotProps={{ ...labelAbove, select: { displayEmpty: true } }}
       >
         {(def.options ?? []).map((o) => (
-          <MenuItem key={o.value} value={o.value} dense sx={{ fontSize: '0.78rem' }}>
+          <MenuItem key={o.value} value={o.value} dense>
             {o.label}
           </MenuItem>
         ))}
@@ -147,7 +145,7 @@ function Field({ def, action, onChange }: { def: FieldDef; action: Action; onCha
           if (text === '') onChange(always ? 0 : undefined);
           else if (Number.isFinite(Number(text))) onChange(Number(text));
         }}
-        slotProps={{ inputLabel: { shrink: true, sx: labelSx }, input: { sx: inputSx } }}
+        slotProps={labelAbove}
       />
     );
   }
@@ -166,7 +164,7 @@ function Field({ def, action, onChange }: { def: FieldDef; action: Action; onCha
       error={missing}
       helperText={missing ? 'Needed' : undefined}
       onChange={(e) => onChange(e.target.value === '' && !always ? undefined : e.target.value)}
-      slotProps={{ inputLabel: { shrink: true, sx: labelSx }, input: { sx: inputSx } }}
+      slotProps={labelAbove}
     />
   );
 }
@@ -192,15 +190,15 @@ export default function StepEditor({ action, path, siblings }: Props) {
 
   return (
     <Stack spacing={1.1} sx={{ p: 1, borderTop: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
-      <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.68rem' }}>
-        <Box component="span" sx={{ fontFamily: mono, color: 'text.primary' }}>
+      <Typography variant="hint" color="text.secondary">
+        <Box component="span" sx={{ fontFamily: 'fontFamilyCode', color: 'text.primary' }}>
           {action.type}
         </Box>
         {' · '}
         {STEP_HELP[action.type]}
       </Typography>
 
-      <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 1, rowGap: 1.25, alignItems: 'start' }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 1, rowGap: 1.5, alignItems: 'start' }}>
         {fields.map((def) => (
           <Box key={key + ':' + def.key} sx={{ gridColumn: def.half ? 'auto' : '1 / -1', minWidth: 0 }}>
             <Field def={def} action={action} onChange={(v) => editing.change(path, writeField(action, def.key, v))} />
@@ -209,7 +207,7 @@ export default function StepEditor({ action, path, siblings }: Props) {
       </Box>
 
       {errors.length > 0 && (
-        <Typography variant="caption" color="error.light" sx={{ fontSize: '0.7rem' }}>
+        <Typography variant="small" color="error.light">
           {errors.join(' ')}
         </Typography>
       )}
@@ -241,7 +239,7 @@ export default function StepEditor({ action, path, siblings }: Props) {
         </Tooltip>
         <Box sx={{ flex: 1 }} />
         {confirmDelete ? (
-          <Button size="small" color="error" variant="outlined" onClick={onDelete} sx={{ minHeight: 28, py: 0, px: 1, fontSize: '0.7rem' }}>
+          <Button size="dense" color="error" variant="outlined" onClick={onDelete}>
             Delete with {inside} {inside === 1 ? 'step' : 'steps'} inside
           </Button>
         ) : (
@@ -251,7 +249,7 @@ export default function StepEditor({ action, path, siblings }: Props) {
             </IconButton>
           </Tooltip>
         )}
-        <Button size="small" variant="contained" onClick={() => editing.toggle(path)} sx={{ minHeight: 28, py: 0, px: 1.25, fontSize: '0.72rem' }}>
+        <Button size="dense" variant="contained" onClick={() => editing.toggle(path)}>
           Done
         </Button>
       </Stack>

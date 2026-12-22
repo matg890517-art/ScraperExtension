@@ -146,10 +146,10 @@ export default function ScriptEditor({ script, onChangeScript, activeAction, dis
   return (
     <Stack spacing={1}>
       <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
-        <Chip size="small" clickable label={'Steps (' + steps.length + ')'} color={view === 'steps' ? 'primary' : 'default'} variant={view === 'steps' ? 'filled' : 'outlined'} onClick={() => setView('steps')} />
-        <Chip size="small" clickable label="JSON" color={view === 'json' ? 'primary' : 'default'} variant={view === 'json' ? 'filled' : 'outlined'} onClick={() => setView('json')} />
+        <Chip clickable label={'Steps (' + steps.length + ')'} color={view === 'steps' ? 'primary' : 'default'} variant={view === 'steps' ? 'filled' : 'outlined'} onClick={() => setView('steps')} />
+        <Chip clickable label="JSON" color={view === 'json' ? 'primary' : 'default'} variant={view === 'json' ? 'filled' : 'outlined'} onClick={() => setView('json')} />
         {view === 'steps' && !disabled && steps.length > 0 && (
-          <Typography variant="caption" color="text.secondary" sx={{ pl: 0.5, fontSize: '0.68rem' }}>
+          <Typography variant="hint" color="text.secondary" sx={{ pl: 0.5 }}>
             Click a step to edit it.
           </Typography>
         )}
@@ -157,19 +157,19 @@ export default function ScriptEditor({ script, onChangeScript, activeAction, dis
 
       {view === 'json' && (
         <Box>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5, fontSize: '0.68rem' }}>
+          <Typography variant="hint" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
             Quick-insert action (added at the end):
           </Typography>
           <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
             {ADDABLE_STEPS.map((type) => (
-              <Chip key={type} size="small" clickable disabled={disabled} variant="outlined" label={'+ ' + type} onClick={() => insert(type)} sx={{ height: 21, fontSize: '0.67rem' }} />
+              <Chip key={type} size="small" clickable disabled={disabled} variant="outlined" label={'+ ' + type} onClick={() => insert(type)} />
             ))}
           </Stack>
         </Box>
       )}
 
       {view === 'json' && errors.length > 0 && (
-        <Alert severity="error" sx={{ py: 0.5, fontSize: '0.72rem' }}>
+        <Alert severity="error">
           {errors.slice(0, 4).map((e, i) => (
             <div key={i}>{e}</div>
           ))}
@@ -187,12 +187,7 @@ export default function ScriptEditor({ script, onChangeScript, activeAction, dis
           onChange={(e) => onJson(e.target.value)}
           slotProps={{
             input: {
-              sx: {
-                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-                fontSize: '0.71rem',
-                lineHeight: 1.45,
-                bgcolor: '#0F141A',
-              },
+              sx: { typography: 'code', bgcolor: 'background.sunken' },
             },
           }}
         />
@@ -213,7 +208,7 @@ export default function ScriptEditor({ script, onChangeScript, activeAction, dis
                 variant="outlined"
                 startIcon={<AddRoundedIcon />}
                 onClick={(e) => setAddTarget({ anchor: e.currentTarget, listPath: [], index: steps.length })}
-                sx={{ alignSelf: 'flex-start', minHeight: 32, py: 0, fontSize: '0.75rem' }}
+                sx={{ alignSelf: 'flex-start' }}
               >
                 Add step
               </Button>
@@ -234,8 +229,8 @@ export default function ScriptEditor({ script, onChangeScript, activeAction, dis
               primary={type}
               secondary={STEP_HELP[type]}
               slotProps={{
-                primary: { sx: { fontSize: '0.78rem', fontWeight: 700 } },
-                secondary: { sx: { fontSize: '0.68rem', whiteSpace: 'normal' } },
+                primary: { variant: 'compact', sx: { fontWeight: 700 } },
+                secondary: { variant: 'hint', sx: { whiteSpace: 'normal' } },
               }}
             />
           </MenuItem>
