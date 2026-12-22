@@ -113,6 +113,8 @@ An `if` tests one variable:
 
 The operators are `exists`, `notExists`, `truthy`, `falsy`, `eq`, `neq`, `contains`, `notContains`, `gt` and `lt`. Text comparisons ignore upper and lower case. `gt` and `lt` compare numbers.
 
+In the Steps list a loop and an `if` are drawn as blocks around the steps they control. A loop is a blue REPEAT block. An `if` is an amber IF block with a green THEN lane and, when there is an `else`, an orange ELSE lane. While a script runs, the step being done is highlighted, and so is every block around it.
+
 ## 8. Local folders and file uploads
 
 A web page cannot read your disk, so FlowPilot asks you to pick a folder. Click Pick Local Folder and choose the folder that holds your game folders. Each game folder may contain:

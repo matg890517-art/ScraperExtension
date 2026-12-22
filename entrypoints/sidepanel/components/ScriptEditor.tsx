@@ -125,7 +125,7 @@ export default function ScriptEditor({ script, onChangeScript, activeAction, dis
             </Typography>
           )}
           {script.script.map((action, idx) => (
-            <ScriptStepItem key={idx} action={action} index={idx} active={activeAction === action} />
+            <ScriptStepItem key={idx} action={action} index={idx} activeAction={activeAction} />
           ))}
         </Stack>
       )}
