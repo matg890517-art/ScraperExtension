@@ -98,6 +98,7 @@ Each step keeps retrying until its `timeout` runs out, so you rarely need a fixe
 | `setVar` | Sets the variable `name` to `value`. |
 | `forEach` | Runs `steps` once for each item. `loop` is the same action. |
 | `if` | Runs `then` or `else` depending on `condition`. |
+| `ask` | Stops and asks you in the side panel. See "Asking the person" in section 7. |
 | `log` | Writes `message` to the log with a `level`. |
 
 `httpRequest` and `api` steps are rejected on purpose, so a script can only do what you could do on the page yourself.
@@ -124,6 +125,18 @@ An `if` tests one variable:
 ```
 
 The operators are `exists`, `notExists`, `truthy`, `falsy`, `eq`, `neq`, `contains`, `notContains`, `gt` and `lt`. Text comparisons ignore upper and lower case. `gt` and `lt` compare numbers.
+
+**Asking the person.** An `ask` step stops the run and shows a card above the Run button, with the status "Your turn". The run goes on when you press one of its buttons:
+
+```json
+{ "type": "ask",
+  "question": "Does the page look right?",
+  "options": ["Continue", "Skip"], "saveAs": "answer",
+  "input": "Comment", "inputSaveAs": "comment",
+  "requireInputFor": ["Skip"] }
+```
+
+`options` are the buttons, and `saveAs` gets the text of the one you pressed, so an `if` can act on it. `input` adds a text box whose content goes into `inputSaveAs`. A button listed in `requireInputFor` only works once something is typed. Stop ends the run while it waits.
 
 In the Steps list a loop and an `if` are drawn as blocks around the steps they control. A loop is a blue REPEAT block. An `if` is an amber IF block with a green THEN lane and, when there is an `else`, an orange ELSE lane. While a script runs, the step being done is highlighted, and so is every block around it.
 
@@ -222,14 +235,15 @@ These work while the side panel has focus:
 | `Alt+1` | Switch to preset #1, the New Game Uploader |
 | `Alt+2` | Switch to preset #2, the New Version Uploader |
 | `Alt+3` | Switch to preset #3, the Ops Reviewer |
-| `Alt+4` | Switch to the first custom script |
+| `Alt+4` | Switch to preset #4, the Build Review |
+| `Alt+5` | Switch to the first custom script |
 | `Alt+E` | Export extracted data, or logs, as JSON |
 
 On a Mac use `⌘` in place of `Ctrl`.
 
-## 12. The three DareHop presets
+## 12. The four DareHop presets
 
-All three work in the DareHop developer console tab you are signed in to. A game belongs to one developer account, so sign in to that account first.
+Presets #1 to #3 work in the DareHop developer console tab you are signed in to. A game belongs to one developer account, so sign in to that account first. Preset #4 works in the ops console.
 
 **#1 DareHop New Game Uploader.** Creates a new game for every game folder. Use it only for a game that is not on DareHop yet: a second run makes a second copy. For each folder it:
 
@@ -247,6 +261,17 @@ All three work in the DareHop developer console tab you are signed in to. A game
 A game that is not in the list of the account you are signed in to fails, and nothing is uploaded for it. So does a version number that was uploaded before.
 
 **#3 DareHop Ops Reviewer.** Open a DareHop games, uploads or review list and press Run. It scrolls to load every row and collects the table into Extracted Data.
+
+**#4 DareHop Build Review.** For ops staff, in the ops console. It never decides anything itself: it brings each waiting build in front of you, and carries out only the button you press.
+
+1. Asks which build you want. Type a game or developer name, or leave it empty for every build that waits for a decision.
+2. Collects the matching builds from the Submitted and In review stages, longest wait first.
+3. Opens the first one and waits. Play the build in the preview on the page.
+4. In the side panel, write the message and press **Request changes**, **Approve and publish** or **Skip**.
+5. Opens the Review box on the page, picks your decision, enters your message and submits it.
+6. Goes on to the next build, and returns to the review list at the end.
+
+Request changes needs a message; for an approval it is optional. Approving publishes the build right away, as it does in the console. Reject is left out on purpose: do that one by hand. A build you may read but not decide on is logged as failed and skipped. Press Stop to end the review early.
 
 **Settings.** The uploaders start with a few `setVar` steps. Click one in the Steps list to change its value:
 
@@ -286,7 +311,7 @@ Turn Coins on in the game's Coins tab, then add these packages.
 
 **When a game fails.** The log names the step and Extracted Data gets a `failed` row, then the run goes on with the next folder. In preset #1, a failure before "Add the game and upload" means nothing was created. After it, the game exists on DareHop: finish it by hand, because another run would create a second copy.
 
-All three are ordinary scripts. If DareHop renames a button or field, click that step and change it. Reset Default brings the original back.
+All four are ordinary scripts. If DareHop renames a button or field, click that step and change it. Reset Default brings the original back.
 
 ## 13. Troubleshooting
 

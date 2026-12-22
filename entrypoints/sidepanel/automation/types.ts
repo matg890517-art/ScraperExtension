@@ -125,12 +125,27 @@ export type Action = Noted &
         continueOnError?: boolean;
       }
     | { type: 'if'; condition: Condition; then: Action[]; else?: Action[] }
+    | {
+        /** Stops and asks the person at the side panel. The run goes on when they answer. */
+        type: 'ask';
+        question: string;
+        /** The buttons to answer with. Without any, there is one "Continue" button. */
+        options?: string[];
+        /** Variable that gets the text of the chosen button. */
+        saveAs?: string;
+        /** Label of a text box shown with the question. Leave it out for no text box. */
+        input?: string;
+        /** Variable that gets what was typed. */
+        inputSaveAs?: string;
+        /** Buttons that only work once something is typed. */
+        requireInputFor?: string[];
+      }
     | { type: 'log'; message: string; level?: LogLevel }
   );
 
 export type Script = Action[];
 
-export type ScriptKind = 'default-uploader' | 'default-updater' | 'default-reviewer' | 'custom';
+export type ScriptKind = 'default-uploader' | 'default-updater' | 'default-reviewer' | 'default-review' | 'custom';
 
 export interface SavedScript {
   id: string;
@@ -148,6 +163,20 @@ export interface PauseController {
 
 export type DataRow = Record<string, string | number | boolean | null>;
 
+/** A question an "ask" step puts to the person. */
+export interface AskRequest {
+  question: string;
+  options: string[];
+  /** Label of the text box, when there is one. */
+  input?: string;
+  requireInputFor: string[];
+}
+
+export interface AskAnswer {
+  choice: string;
+  text: string;
+}
+
 export interface RunOptions {
   signal?: AbortSignal;
   pause?: PauseController;
@@ -163,4 +192,6 @@ export interface RunOptions {
   getLocalFolders?: () => Promise<unknown[]>;
   /** Return items for forEach source "$localFiles". */
   getLocalFiles?: () => Promise<unknown[]>;
+  /** Put a question to the person and wait for the answer (the "ask" step). */
+  ask?: (request: AskRequest) => Promise<AskAnswer>;
 }

@@ -33,7 +33,8 @@ const SIDEPANEL_SHORTCUTS = [
   { keys: 'Alt+1', label: 'Switch to preset #1 (New Game Uploader)' },
   { keys: 'Alt+2', label: 'Switch to preset #2 (New Version Uploader)' },
   { keys: 'Alt+3', label: 'Switch to preset #3 (Ops Reviewer)' },
-  { keys: 'Alt+4', label: 'Switch to the first custom script' },
+  { keys: 'Alt+4', label: 'Switch to preset #4 (Build Review)' },
+  { keys: 'Alt+5', label: 'Switch to the first custom script' },
   { keys: 'Alt+E', label: 'Export extracted data (or logs) as JSON' },
 ];
 

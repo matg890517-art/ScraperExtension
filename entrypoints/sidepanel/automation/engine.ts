@@ -63,6 +63,16 @@ async function checkpoint(options: RunOptions): Promise<void> {
   checkAborted(options.signal);
 }
 
+/** Waits for something only a person can finish, and gives up as soon as the run is stopped. */
+function untilStopped<T>(work: Promise<T>, options: RunOptions): Promise<T> {
+  checkAborted(options.signal);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new AutomationAbortedError());
+    options.signal?.addEventListener('abort', onAbort, { once: true });
+    work.then(resolve, reject).finally(() => options.signal?.removeEventListener('abort', onAbort));
+  });
+}
+
 export async function abortableSleep(ms: number, options: RunOptions): Promise<void> {
   const end = Date.now() + Math.max(0, ms);
   do {
@@ -1132,7 +1142,10 @@ async function execute(tabId: number, raw: Action, state: RunState, depth: numbe
             if (!raw.continueOnError) throw err;
             dropSkippedSteps(state, stepsPerItem, itemDoneBefore, itemTotalBefore);
             progress(state);
-            const label = valueToString(getPathValue(vars, itemVar + '.title')) || String(i + 1);
+            // Name the item by whatever it has that reads like a name; a row of a table has "Game", a file "name".
+            const label =
+              ['title', 'name', 'folderName', 'Game', 'text'].map((k) => valueToString(getPathValue(vars, itemVar + '.' + k))).find(Boolean) ||
+              (typeof items[i] === 'string' ? (items[i] as string) : String(i + 1));
             const detail = err instanceof Error ? err.message : String(err);
             log(state, 'error', 'Item ' + (i + 1) + ' (' + label + ') failed: ' + detail);
             state.data.push({ source: 'failed', row: { item: label, result: 'failed', detail } });
@@ -1147,6 +1160,25 @@ async function execute(tabId: number, raw: Action, state: RunState, depth: numbe
         // Only one branch runs, so take the other one out of the expected total.
         state.total -= countSteps(taken ? (raw.else ?? []) : raw.then);
         for (const step of branch) await execute(tabId, step, state, depth + 1);
+        break;
+      }
+      case 'ask': {
+        if (!options.ask) throw new Error('This step asks a question, which only works in the side panel.');
+        const question = S(raw.question);
+        const choices = raw.options?.length ? raw.options.map((o) => S(o)) : ['Continue'];
+        log(state, 'warn', 'Waiting for you: ' + question.split('\n')[0]);
+        const answer = await untilStopped(
+          options.ask({
+            question,
+            options: choices,
+            input: raw.input ? S(raw.input) : undefined,
+            requireInputFor: (raw.requireInputFor ?? []).map((o) => S(o)),
+          }),
+          options,
+        );
+        if (raw.saveAs) vars[raw.saveAs] = answer.choice;
+        if (raw.inputSaveAs) vars[raw.inputSaveAs] = answer.text;
+        log(state, 'info', 'You chose "' + answer.choice + '"');
         break;
       }
       case 'log':
@@ -1224,6 +1256,7 @@ const ACTION_TYPES = new Set([
   'forEach',
   'loop',
   'if',
+  'ask',
   'log',
 ]);
 
@@ -1323,6 +1356,14 @@ export function validateScript(raw: unknown): { valid: boolean; errors: string[]
           }
           break;
         }
+        case 'ask':
+          need('question');
+          for (const list of ['options', 'requireInputFor'] as const) {
+            if (a[list] !== undefined && !(Array.isArray(a[list]) && (a[list] as unknown[]).every(str))) {
+              errors.push(loc + ' (ask): "' + list + '" must be a list of texts.');
+            }
+          }
+          break;
         case 'log':
           need('message');
           break;

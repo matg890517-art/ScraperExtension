@@ -9,15 +9,20 @@
 //   /console/games/:id/upload     "Upload new version"
 //   /console/versions/:vid        a version: automatic checks, then "Submit for review"
 //   /console/uploads              every version, newest first
+//
+// Preset #4 works in the ops console instead:
+//   /reviews                      every studio's builds, with a stage filter and a search
+//   /reviews/:versionId           one build: the preview to play it, the conversation and the Review box
 
 import type { Action, SavedScript, Script } from '../automation/types';
 
 export const DEFAULT_UPLOADER_ID = 'default-darehop-new-game';
 export const DEFAULT_UPDATER_ID = 'default-darehop-new-version';
 export const DEFAULT_REVIEWER_ID = 'default-darehop-insite-reviewer';
+export const DEFAULT_REVIEW_ID = 'default-darehop-build-review';
 
-/** The built-in presets in the order of their numbers (#1, #2, #3) and of the Alt+1..3 hotkeys. */
-export const DEFAULT_ORDER = [DEFAULT_UPLOADER_ID, DEFAULT_UPDATER_ID, DEFAULT_REVIEWER_ID] as const;
+/** The built-in presets in the order of their numbers (#1 to #4) and of the Alt+1..4 hotkeys. */
+export const DEFAULT_ORDER = [DEFAULT_UPLOADER_ID, DEFAULT_UPDATER_ID, DEFAULT_REVIEWER_ID, DEFAULT_REVIEW_ID] as const;
 
 const VERSION_PAGE = 'section[aria-label="This version"]';
 const COIN_GAME = { var: 'item.details.coinPackages', op: 'contains', value: 'Turn Coins on' } as const;
@@ -324,6 +329,91 @@ export const DEFAULT_REVIEWER_SCRIPT: Script = [
   },
 ];
 
+const WAITING_ROWS = 'table tbody tr[data-index], [role="list"] > [role="listitem"][data-index]';
+const SEARCH_BUILDS: Action = { type: 'type', text: 'Search game, developer or reviewer', value: '{{search}}', timeout: 20000 };
+
+/**
+ * Preset #4, for the ops console. It never decides anything itself: for every build that waits for a
+ * decision it stops at an "ask" step, and only the button the person presses there is carried out.
+ */
+export const DEFAULT_REVIEW_SCRIPT: Script = [
+  {
+    type: 'log',
+    message: 'DareHop Build Review: opens the builds that wait for a decision in the ops console and asks you about each one. Nothing is approved or sent back without your click.',
+    level: 'info',
+    note: 'Run it in the ops console tab you are signed in to.',
+  },
+  {
+    type: 'ask',
+    question: 'Which build do you want to review?\nType a game or developer name. Leave it empty to go through every build that waits for a decision.',
+    input: 'Game or developer',
+    inputSaveAs: 'search',
+    options: ['Find'],
+  },
+  { type: 'navigate', url: '/reviews?stage=submitted', note: 'Builds sent to review that no reviewer has yet, longest wait first.' },
+  SEARCH_BUILDS,
+  { type: 'wait', ms: 800, note: 'The list follows the search a moment after typing stops.' },
+  { type: 'extractAll', selector: WAITING_ROWS, saveAs: 'builds' },
+  { type: 'navigate', url: '/reviews?stage=in_review', note: 'Builds a reviewer already has, longest wait first.' },
+  SEARCH_BUILDS,
+  { type: 'wait', ms: 800 },
+  { type: 'extractAll', selector: WAITING_ROWS, saveAs: 'builds', append: true },
+  {
+    type: 'if',
+    condition: { var: 'buildsCount', op: 'eq', value: '0' },
+    then: [{ type: 'log', message: 'No build that waits for a decision matches "{{search}}".', level: 'warn' }],
+  },
+  {
+    type: 'forEach',
+    itemsVar: 'builds',
+    itemVar: 'build',
+    continueOnError: true,
+    note: 'One pass per waiting build. Press Stop to end the review early.',
+    steps: [
+      { type: 'navigate', url: '{{build.link}}' },
+      { type: 'waitFor', text: 'Conversation on', timeout: 20000 },
+      {
+        type: 'waitFor',
+        text: 'Press Review on the conversation',
+        timeout: 10000,
+        note: 'Only shown when you may decide on this build. It fails for a build you can read but not decide on.',
+      },
+      { type: 'extract', selector: 'header .h3', saveAs: 'buildName', label: 'Opened', note: 'The title in the top bar, for example "Review · Sky Hopper 1.1.0".' },
+      {
+        type: 'ask',
+        question: '{{buildName}}\nPlay it in the preview on the page, then decide.',
+        // The same order as the console's own Review box.
+        options: ['Request changes', 'Approve and publish', 'Skip'],
+        saveAs: 'decision',
+        input: 'Message to the studio',
+        inputSaveAs: 'message',
+        requireInputFor: ['Request changes'],
+        note: 'The run waits here for you. "Request changes" needs a message; for an approval it is optional.',
+      },
+      {
+        type: 'if',
+        condition: { var: 'decision', op: 'eq', value: 'Skip' },
+        then: [{ type: 'log', message: 'Skipped: {{buildName}}', level: 'warn' }],
+        else: [
+          { type: 'click', text: 'Review', match: 'exact', note: 'The Review button above the conversation. It opens the Review box.' },
+          { type: 'waitForSelector', selector: 'dialog[open] textarea', timeout: 10000 },
+          { type: 'click', text: '{{decision}}', match: 'contains', note: 'The decision you chose, in the Review box.' },
+          {
+            type: 'if',
+            condition: { var: 'message', op: 'exists' },
+            then: [{ type: 'typeSelector', selector: 'dialog[open] textarea', value: '{{message}}' }],
+          },
+          { type: 'click', text: 'Submit review', match: 'exact' },
+          { type: 'waitForSelector', selector: 'dialog[open]', hidden: true, timeout: 30000, note: 'The Review box closes when the decision is saved.' },
+          { type: 'log', message: '{{decision}}: {{buildName}}', level: 'success' },
+        ],
+      },
+    ],
+  },
+  { type: 'navigate', url: '/reviews', note: 'Back to the list.' },
+  { type: 'log', message: 'Build Review finished.', level: 'success' },
+];
+
 export function defaultScripts(): SavedScript[] {
   return [
     {
@@ -348,6 +438,14 @@ export function defaultScripts(): SavedScript[] {
       description: 'Reads the open DareHop list page and collects rows into Extracted Data.',
       kind: 'default-reviewer',
       script: structuredClone(DEFAULT_REVIEWER_SCRIPT),
+      updatedAt: 0,
+    },
+    {
+      id: DEFAULT_REVIEW_ID,
+      name: '#4 DareHop Build Review',
+      description: 'Ops console: opens each build that waits for a decision, asks you, then approves it or requests changes.',
+      kind: 'default-review',
+      script: structuredClone(DEFAULT_REVIEW_SCRIPT),
       updatedAt: 0,
     },
   ];

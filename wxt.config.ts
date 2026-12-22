@@ -4,7 +4,7 @@ export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   manifest: {
     name: 'FlowPilot',
-    description: 'FlowPilot: in-site browser automation driven by editable JSON scripts, with hotkeys and three DareHop presets.',
+    description: 'FlowPilot: in-site browser automation driven by editable JSON scripts, with hotkeys and four DareHop presets.',
     action: {
       default_title: 'Open FlowPilot',
     },

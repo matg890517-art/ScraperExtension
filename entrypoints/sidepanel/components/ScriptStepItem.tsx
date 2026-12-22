@@ -57,6 +57,8 @@ export function summarizeAction(action: Action): string {
       return 'for ' + (action.itemVar ?? 'item') + ' of ' + loopSource(action) + ' (' + action.steps.length + ' steps)';
     case 'if':
       return 'if ' + action.condition.var + ' ' + action.condition.op + (action.condition.value !== undefined ? ' ' + String(action.condition.value) : '');
+    case 'ask':
+      return action.question + (action.options?.length ? ' [' + action.options.join(' / ') + ']' : '');
     case 'log':
       return action.message;
   }

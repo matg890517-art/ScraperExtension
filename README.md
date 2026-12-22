@@ -10,7 +10,7 @@ New to FlowPilot? Read the step-by-step [guide](guide.md). The same guide opens 
 
 ## Features
 
-- **One JSON DOM runner** for every script: the three DareHop presets and all custom scripts.
+- **One JSON DOM runner** for every script: the four DareHop presets and all custom scripts.
 - **Active-tab automation** through `chrome.scripting.executeScript`. Typing uses React-safe native value setters (`HTMLInputElement` / `HTMLTextAreaElement` prototype `value`) and fires `input` and `change` events.
 - **Smart element matching** by exact or partial visible text, `<label>`, `aria-label`, `placeholder`, `name`, `id`, or CSS selector. `select` works with native `<select>` elements and custom `role="combobox"` dropdowns and chip groups.
 - **Local folder support**: pick a folder with `showDirectoryPicker()`; `forEach` loops over its folders (`"source": "$localFolders"`) or its files (`"$localFiles"`), and `uploadFile` attaches any file from it to `<input type="file">` through `DataTransfer`. Large files are sent to the page in 4 MB parts.
@@ -47,7 +47,7 @@ Then load `.output/chrome-mv3` as an unpacked extension. For development with ho
 ## Using the side panel
 
 - **Top bar**: the **FlowPilot** title, the run status, the **Guide** book button, and the **Hotkeys** keyboard button.
-- **Script switcher**: `#1 DareHop New Game Uploader`, `#2 DareHop New Version Uploader`, `#3 DareHop Ops Reviewer`, and your custom scripts, with **New**, **Duplicate**, **Import JSON**, **Export JSON**, and **Reset Default** (restores an edited default preset) or **Delete** (custom scripts).
+- **Script switcher**: `#1 DareHop New Game Uploader`, `#2 DareHop New Version Uploader`, `#3 DareHop Ops Reviewer`, `#4 DareHop Build Review`, and your custom scripts, with **New**, **Duplicate**, **Import JSON**, **Export JSON**, and **Reset Default** (restores an edited default preset) or **Delete** (custom scripts).
 - **Local folder bar** (shown when the script uses `$localFolders` or `uploadFile`): **Pick Local Folder** and a count of the folders and files found.
 - **Steps / JSON** tab: a visual step list where you click a step to edit its values, add steps (also inside `if` and loop blocks), move, duplicate and delete them, and which highlights the active step while running; plus a raw JSON editor with quick-insert action chips and live validation.
 - **Extracted Data** tab: everything captured by `extract` / `extractAll`, with **JSON** and **CSV** export.
@@ -56,7 +56,7 @@ Then load `.output/chrome-mv3` as an unpacked extension. For development with ho
 
 ## The DareHop presets
 
-All three run in the DareHop developer console tab you are signed in to, as the developer account that owns the game. Every label and selector is in the script with a `note`, taken from the console's pages, so when the console changes you edit that step in the **Steps** list. **Reset Default** restores the original.
+Presets #1 to #3 run in the DareHop developer console tab you are signed in to, as the developer account that owns the game. Preset #4 runs in the ops console. Every label and selector is in the script with a `note`, taken from the console's pages, so when the console changes you edit that step in the **Steps** list. **Reset Default** restores the original.
 
 ### Preset #1: DareHop New Game Uploader
 
@@ -80,6 +80,18 @@ A game that is not in the signed-in account's list fails and nothing is uploaded
 ### Preset #3: DareHop Ops Reviewer
 
 Reads whatever DareHop games, uploads, or review list page is open in the active tab: it scrolls to load lazy rows and runs `extractAll` on the table, with each row's link added as `link`.
+
+### Preset #4: DareHop Build Review
+
+For ops staff, in the ops console. It decides nothing by itself: every decision is a button you press in the side panel.
+
+1. An `ask` step asks which build you want (a game or developer name, or nothing for every waiting build).
+2. `navigate` to `/reviews?stage=submitted` and `/reviews?stage=in_review`, `type` the search and `extractAll` the builds that wait for a decision.
+3. For each build: `navigate` to its review page and `ask` you to play it and choose **Request changes**, **Approve and publish** or **Skip**, with a message.
+4. `click` **Review**, `click` your decision in the Review box, `typeSelector` the message, `click` **Submit review**, and wait for the box to close.
+5. `navigate` back to `/reviews`.
+
+Request changes needs a message. Approving publishes the build right away, as in the console. Reject is not offered.
 
 ### Settings, Coin games and failures
 
@@ -111,6 +123,7 @@ A script is a JSON array of action objects. Any string can use `{{variable}}` or
 | `pressKey` | `key`, `selector?` or `text?` | Send a key (for example `Enter`, `Escape`, `Tab`) to an element or the focused element. |
 | `setVar` | `name`, `value` | Set a variable. |
 | `forEach` / `loop` | `source?` (`"$localFolders"` or `"$localFiles"`), `items?` (inline array), `itemsVar?` (a variable holding a list), `itemVar?`, `indexVar?`, `steps`, `continueOnError?` | Run `steps` for each item. Inside the loop: `{{item}}`, `{{index}}`, `{{itemNumber}}`, `{{itemCount}}`. With `continueOnError`, a failed item is logged, added to Extracted Data as `failed`, and the loop moves on. |
+| `ask` | `question`, `options?` (button texts), `saveAs?`, `input?` (label of a text box), `inputSaveAs?`, `requireInputFor?` | Stop and ask the person in the side panel; the run goes on when they press a button. Stop ends the run while it waits. |
 | `if` | `condition` (`var`, `op`: `exists`, `notExists`, `eq`, `neq`, `contains`, `notContains`, `gt`, `lt`, `truthy`, `falsy`; `value?`), `then`, `else?` | Run a branch based on a variable. |
 | `log` | `message`, `level?` (`info`, `success`, `warn`, `error`) | Write a line to the log. |
 
@@ -179,7 +192,8 @@ To change these, open `chrome://extensions/shortcuts`. The keyboard icon in the 
 | `Alt+1` | Switch to preset #1 (New Game Uploader) |
 | `Alt+2` | Switch to preset #2 (New Version Uploader) |
 | `Alt+3` | Switch to preset #3 (Ops Reviewer) |
-| `Alt+4` | Switch to the first custom script |
+| `Alt+4` | Switch to preset #4 (Build Review) |
+| `Alt+5` | Switch to the first custom script |
 | `Alt+E` | Export extracted data as JSON, or the logs when there is no data |
 
 ## Permissions and privacy

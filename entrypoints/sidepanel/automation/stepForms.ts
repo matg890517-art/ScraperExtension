@@ -31,6 +31,7 @@ export const STEP_SNIPPETS: Record<ActionType, Action> = {
   forEach: { type: 'forEach', source: '$localFiles', itemVar: 'item', steps: [{ type: 'log', message: '{{item.name}}' }] },
   loop: { type: 'loop', items: ['a', 'b'], itemVar: 'item', steps: [{ type: 'log', message: '{{item}}' }] },
   if: { type: 'if', condition: { var: 'rowsCount', op: 'gt', value: 0 }, then: [{ type: 'log', message: 'Found {{rowsCount}} rows' }] },
+  ask: { type: 'ask', question: 'Check the page. Go on?', options: ['Continue', 'Skip'], saveAs: 'answer' },
   log: { type: 'log', message: 'Step done', level: 'info' },
 };
 
@@ -47,6 +48,7 @@ export const ADDABLE_STEPS: ActionType[] = [
   'extractAll',
   'if',
   'forEach',
+  'ask',
   'setVar',
   'log',
   'scroll',
@@ -75,6 +77,7 @@ export const STEP_HELP: Record<ActionType, string> = {
   forEach: 'Repeat steps for each item of a list.',
   loop: 'Repeat steps for each item of a list.',
   if: 'Run steps only when a condition is true.',
+  ask: 'Stop and ask you to decide or to type something.',
   log: 'Write a line to the log.',
 };
 
@@ -233,6 +236,14 @@ export const STEP_FIELDS: Record<ActionType, FieldDef[]> = {
       options: (Object.keys(OP_WORDS) as Array<Condition['op']>).map((op) => ({ value: op, label: OP_WORDS[op] })),
     },
     { key: 'condition.value', label: 'Value', kind: 'text', half: true, placeholder: 'not needed' },
+  ],
+  ask: [
+    { key: 'question', label: 'Question', kind: 'long', required: true },
+    { key: 'options', label: 'Buttons (JSON list)', kind: 'json', placeholder: '["Continue", "Skip"]' },
+    { key: 'saveAs', label: 'Save the chosen button as', kind: 'text', placeholder: 'answer' },
+    { key: 'input', label: 'Label of a text box', kind: 'text', placeholder: 'no text box', half: true },
+    { key: 'inputSaveAs', label: 'Save the text as', kind: 'text', half: true },
+    { key: 'requireInputFor', label: 'Buttons that need text first (JSON list)', kind: 'json', placeholder: '["Request changes"]' },
   ],
   log: [
     { key: 'message', label: 'Message', kind: 'long', required: true },

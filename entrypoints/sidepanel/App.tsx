@@ -40,9 +40,10 @@ import {
   validateScript,
 } from './automation/engine';
 import { findFileInFolder, indexLocalFolder, localFileItems, localFolderItems, type LocalFolderItem } from './automation/localFolders';
-import type { Action, DataRow, LogEntry, LogLevel, SavedScript } from './automation/types';
+import type { Action, AskAnswer, AskRequest, DataRow, LogEntry, LogLevel, SavedScript } from './automation/types';
 import { defaultScriptFor, DEFAULT_ORDER } from './presets/defaultScripts';
 import { createScriptRecord, loadScripts, saveScripts } from './storage/scriptsStorage';
+import AskCard from './components/AskCard';
 import ScriptEditor from './components/ScriptEditor';
 import ExtractedDataPanel from './components/ExtractedDataPanel';
 import LiveLogPanel from './components/LiveLogPanel';
@@ -80,6 +81,8 @@ export default function App() {
   const [running, setRunning] = useState(false);
   const [paused, setPaused] = useState(false);
   const [status, setStatus] = useState<Status>('Ready');
+  /** The question an "ask" step is waiting on, with the way to answer it. */
+  const [question, setQuestion] = useState<{ id: number; request: AskRequest; answer: (a: AskAnswer) => void } | null>(null);
   const [error, setError] = useState('');
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [elapsedMs, setElapsedMs] = useState(0);
@@ -297,6 +300,7 @@ export default function App() {
         onData: (allRows) => setRows(allRows),
         getLocalFolders: async () => localFolderItems(foldersRef.current),
         getLocalFiles: async () => localFileItems(foldersRef.current),
+        ask: (request) => new Promise<AskAnswer>((resolve) => setQuestion({ id: Date.now(), request, answer: resolve })),
         resolveFile: async (fileVar, fileName, folder, vars) => {
           if (fileVar) {
             const v = fileVar.split('.').reduce<unknown>((acc, k) => (acc && typeof acc === 'object' ? (acc as Record<string, unknown>)[k] : undefined), vars);
@@ -324,6 +328,7 @@ export default function App() {
     } finally {
       setRunning(false);
       setPaused(false);
+      setQuestion(null);
       setActiveAction(null);
       setElapsedMs(Date.now() - startRef.current);
       abortRef.current = null;
@@ -334,7 +339,7 @@ export default function App() {
   const handlers = useRef({ handleRun, handleTogglePause, handleStop, exportData, scripts });
   handlers.current = { handleRun, handleTogglePause, handleStop, exportData, scripts };
 
-  /** Alt+1..3 pick the built-in presets in their order; Alt+4 picks the first script of your own. */
+  /** Alt+1..4 pick the built-in presets in their order; Alt+5 picks the first script of your own. */
   const selectBySlot = useCallback((slot: number) => {
     const list = handlers.current.scripts;
     const presetId = DEFAULT_ORDER[slot - 1];
@@ -412,7 +417,7 @@ export default function App() {
         } else if (key === 's') {
           e.preventDefault();
           handlers.current.handleStop();
-        } else if (key === '1' || key === '2' || key === '3' || key === '4') {
+        } else if (key >= '1' && key <= '5' && key.length === 1) {
           e.preventDefault();
           selectBySlot(Number(key));
         } else if (key === 'e') {
@@ -455,9 +460,9 @@ export default function App() {
         </Stack>
         <Chip
           size="small"
-          label={status}
+          label={question ? 'Your turn' : status}
           variant="outlined"
-          color={status === 'Completed' ? 'success' : status === 'Failed' ? 'error' : status === 'Paused' || status === 'Stopped' ? 'warning' : running ? 'info' : 'default'}
+          color={question ? 'warning' : status === 'Completed' ? 'success' : status === 'Failed' ? 'error' : status === 'Paused' || status === 'Stopped' ? 'warning' : running ? 'info' : 'default'}
         />
         <Tooltip title="Guide">
           <IconButton size="small" onClick={() => setGuideOpen(true)} aria-label="Open the guide">
@@ -603,6 +608,16 @@ export default function App() {
       </Stack>
 
       <Stack spacing={1} sx={{ p: 1.5, borderTop: 1, borderColor: 'divider', bgcolor: 'background.paper' }}>
+        {question && (
+          <AskCard
+            key={question.id}
+            request={question.request}
+            onAnswer={(choice, text) => {
+              question.answer({ choice, text });
+              setQuestion(null);
+            }}
+          />
+        )}
         {(running || progress.total > 0) && (
           <Box>
             <Stack direction="row" sx={{ justifyContent: 'space-between', mb: 0.4 }}>
