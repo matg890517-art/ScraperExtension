@@ -39,7 +39,7 @@ import {
   scriptUsesLocalFolder,
   validateScript,
 } from './automation/engine';
-import { findFileInFolder, indexLocalFolder, type LocalGameFolder } from './automation/localFolders';
+import { findFileInFolder, indexLocalFolder, localFileItems, localFolderItems, type LocalFolderItem } from './automation/localFolders';
 import type { Action, DataRow, LogEntry, LogLevel, SavedScript } from './automation/types';
 import { defaultScriptFor, DEFAULT_REVIEWER_ID, DEFAULT_UPLOADER_ID } from './presets/defaultScripts';
 import { createScriptRecord, loadScripts, saveScripts } from './storage/scriptsStorage';
@@ -60,6 +60,10 @@ type Status = 'Ready' | 'Running' | 'Paused' | 'Completed' | 'Stopped' | 'Failed
 function formatElapsed(ms: number): string {
   const s = Math.floor(ms / 1000);
   return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+}
+
+function plural(count: number, word: string): string {
+  return count + ' ' + word + (count === 1 ? '' : 's');
 }
 
 function stamp() {
@@ -84,8 +88,8 @@ export default function App() {
   const [activeAction, setActiveAction] = useState<Action | null>(null);
 
   const [folderName, setFolderName] = useState('');
-  const foldersRef = useRef<LocalGameFolder[]>([]);
-  const [folderSummary, setFolderSummary] = useState({ count: 0, zips: 0, covers: 0 });
+  const foldersRef = useRef<LocalFolderItem[]>([]);
+  const [folderSummary, setFolderSummary] = useState({ folders: 0, files: 0 });
 
   const abortRef = useRef<AbortController | null>(null);
   const pauseRef = useRef<ReturnType<typeof createPauseController> | null>(null);
@@ -201,13 +205,13 @@ export default function App() {
       const folders = await indexLocalFolder(handle);
       foldersRef.current = folders;
       setFolderName(handle.name);
-      setFolderSummary({
-        count: folders.length,
-        zips: folders.filter((f) => f.hasZip).length,
-        covers: folders.filter((f) => f.hasCover).length,
-      });
+      const summary = { folders: localFolderItems(folders).length, files: localFileItems(folders).length };
+      setFolderSummary(summary);
       setError('');
-      appendLog('success', 'Indexed ' + folders.length + ' game folders from "' + handle.name + '".');
+      appendLog(
+        summary.files > 0 ? 'success' : 'warn',
+        'Indexed ' + plural(summary.folders, 'folder') + ' and ' + plural(summary.files, 'file') + ' from "' + handle.name + '".',
+      );
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
       setError(err instanceof Error ? err.message : 'Could not open the folder.');
@@ -291,14 +295,15 @@ export default function App() {
         onProgress: (done, total) => setProgress({ done, total }),
         onStep: (action) => setActiveAction(action),
         onData: (allRows) => setRows(allRows),
-        getLocalFolders: async () => foldersRef.current,
+        getLocalFolders: async () => localFolderItems(foldersRef.current),
+        getLocalFiles: async () => localFileItems(foldersRef.current),
         resolveFile: async (fileVar, fileName, folder, vars) => {
           if (fileVar) {
             const v = fileVar.split('.').reduce<unknown>((acc, k) => (acc && typeof acc === 'object' ? (acc as Record<string, unknown>)[k] : undefined), vars);
             if (v instanceof File) return v;
           }
           if (fileName) {
-            const folderNameResolved = folder ?? String((vars.item as LocalGameFolder | undefined)?.folderName ?? '');
+            const folderNameResolved = folder ?? String((vars.item as { folderName?: unknown } | undefined)?.folderName ?? '');
             return findFileInFolder(foldersRef.current, folderNameResolved, fileName);
           }
           return null;
@@ -561,11 +566,11 @@ export default function App() {
       {needsFolder && (
         <Stack spacing={0.5} sx={{ px: 1.5, pt: 1 }}>
           <Button variant="outlined" size="small" fullWidth disabled={running} startIcon={<FolderOpenRoundedIcon />} onClick={pickFolder} sx={{ minHeight: 34 }}>
-            {folderName ? 'Folder: ' + folderName : 'Pick Local Folder (production-upload-104)'}
+            {folderName ? 'Folder: ' + folderName : 'Pick Local Folder'}
           </Button>
           {folderName && (
             <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>
-              {folderSummary.count} game folders · {folderSummary.zips} with .zip · {folderSummary.covers} with cover
+              {plural(folderSummary.folders, 'folder')} · {plural(folderSummary.files, 'file')}
             </Typography>
           )}
         </Stack>

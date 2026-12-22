@@ -13,9 +13,10 @@ New to FlowPilot? Read the step-by-step [guide](guide.md). The same guide opens 
 - **One JSON DOM runner** for every script: the two default presets and all custom scripts.
 - **Active-tab automation** through `chrome.scripting.executeScript`. Typing uses React-safe native value setters (`HTMLInputElement` / `HTMLTextAreaElement` prototype `value`) and fires `input` and `change` events.
 - **Smart element matching** by exact or partial visible text, `<label>`, `aria-label`, `placeholder`, `name`, `id`, or CSS selector. `select` works with native `<select>` elements and custom `role="combobox"` dropdowns and chip groups.
-- **Local folder support**: pick a folder with `showDirectoryPicker()`; `forEach` with `"source": "$localFolders"` loops over its game subfolders, and `uploadFile` attaches files from it to `<input type="file">` through `DataTransfer`. Large files are sent to the page in 4 MB parts.
+- **Local folder support**: pick a folder with `showDirectoryPicker()`; `forEach` loops over its folders (`"source": "$localFolders"`) or its files (`"$localFiles"`), and `uploadFile` attaches any file from it to `<input type="file">` through `DataTransfer`. Large files are sent to the page in 4 MB parts.
 - **Extracted Data** table filled by `extract` / `extractAll`, with one-click JSON and CSV export. Loop items that fail are listed there too.
 - **Run controls**: Run, Pause/Resume, Stop, progress (`step X / Y`), and an elapsed timer. Pause and Stop are checked between steps and while waiting. The step total follows the real run: it counts every loop pass and leaves out branches that are not taken.
+- **Visual step editor**: add, edit, reorder and delete steps in the Steps list without writing JSON.
 - **Script manager**: New, Duplicate, Import JSON, Export JSON, Reset Default. Scripts are saved in `chrome.storage.local`.
 - **Hotkeys**: Chrome global commands plus in-panel shortcuts.
 - **Built-in guide**: [guide.md](guide.md) is bundled and shown in the side panel.
@@ -47,8 +48,8 @@ Then load `.output/chrome-mv3` as an unpacked extension. For development with ho
 
 - **Top bar**: the **FlowPilot** title, the run status, the **Guide** book button, and the **Hotkeys** keyboard button.
 - **Script switcher**: `#1 DareHop In-Site Game Uploader`, `#2 DareHop In-Site Ops Reviewer`, and your custom scripts, with **New**, **Duplicate**, **Import JSON**, **Export JSON**, and **Reset Default** (restores an edited default preset) or **Delete** (custom scripts).
-- **Local folder bar** (shown when the script uses `$localFolders` or `uploadFile`): **Pick Local Folder** and a summary of the indexed game folders.
-- **Steps / JSON** tab: a visual step list that highlights the active step while running, and a raw JSON editor with quick-insert action chips and live validation.
+- **Local folder bar** (shown when the script uses `$localFolders` or `uploadFile`): **Pick Local Folder** and a count of the folders and files found.
+- **Steps / JSON** tab: a visual step list where you click a step to edit its values, add steps (also inside `if` and loop blocks), move, duplicate and delete them, and which highlights the active step while running; plus a raw JSON editor with quick-insert action chips and live validation.
 - **Extracted Data** tab: everything captured by `extract` / `extractAll`, with **JSON** and **CSV** export.
 - **Logs** tab: a color-coded, timestamped step log with export.
 - **Bottom controls**: **Run** (`Ctrl+Enter`), **Pause/Resume** (`Alt+P`), **Stop** (`Esc` / `Alt+S`), progress `step X / Y`, and the elapsed timer.
@@ -97,7 +98,7 @@ A script is a JSON array of action objects. Any string can use `{{variable}}` or
 | `type` | `text`, `value`, `clear?`, `timeout?` | Type into a field found by label, aria-label, placeholder, name, or id. React-safe. |
 | `typeSelector` | `selector`, `value`, `clear?`, `timeout?` | Type into the input or textarea matching a CSS selector. |
 | `select` | `target?` or `selector?`, `value`, `timeout?` | Choose an option in a native `<select>`, a custom combobox dropdown, or a chip group. |
-| `uploadFile` | `fileVar?` (e.g. `"item.zipFile"`) or `file?` + `folder?`, `selector?`, `accept?` (`zip` or `image`), `timeout?` | Attach a file from the picked local folder to an `<input type="file">`. |
+| `uploadFile` | `fileVar?` (e.g. `"item.file"`) or `file?` (a name, `*` and `?` are wildcards) + `folder?`, `selector?`, `accept?` (e.g. `pdf`, `zip`, `image`), `timeout?` | Attach a file from the picked local folder to an `<input type="file">`. |
 | `navigate` | `url`, `timeout?` | Navigate the active tab. A path starting with `/` is resolved against the current site. |
 | `wait` | `ms` | Pause for a number of milliseconds. |
 | `waitFor` | `text`, `timeout?`, `hidden?` | Wait until the page contains the text (or no longer contains it with `hidden`). |
@@ -107,44 +108,51 @@ A script is a JSON array of action objects. Any string can use `{{variable}}` or
 | `scroll` | `to?` (`top` or `bottom`), `selector?`, `y?`, `times?`, `delayMs?` | Scroll the page or an element, optionally repeated for lazy lists. |
 | `pressKey` | `key`, `selector?` or `text?` | Send a key (for example `Enter`, `Escape`, `Tab`) to an element or the focused element. |
 | `setVar` | `name`, `value` | Set a variable. |
-| `forEach` / `loop` | `source?` (`"$localFolders"`), `items?` (inline array), `itemsVar?` (a variable holding a list), `itemVar?`, `indexVar?`, `steps`, `continueOnError?` | Run `steps` for each item. Inside the loop: `{{item}}`, `{{index}}`, `{{itemNumber}}`, `{{itemCount}}`. With `continueOnError`, a failed item is logged, added to Extracted Data as `failed`, and the loop moves on. |
+| `forEach` / `loop` | `source?` (`"$localFolders"` or `"$localFiles"`), `items?` (inline array), `itemsVar?` (a variable holding a list), `itemVar?`, `indexVar?`, `steps`, `continueOnError?` | Run `steps` for each item. Inside the loop: `{{item}}`, `{{index}}`, `{{itemNumber}}`, `{{itemCount}}`. With `continueOnError`, a failed item is logged, added to Extracted Data as `failed`, and the loop moves on. |
 | `if` | `condition` (`var`, `op`: `exists`, `notExists`, `eq`, `neq`, `contains`, `notContains`, `gt`, `lt`, `truthy`, `falsy`; `value?`), `then`, `else?` | Run a branch based on a variable. |
 | `log` | `message`, `level?` (`info`, `success`, `warn`, `error`) | Write a line to the log. |
 
 `httpRequest` / `api` actions are not supported: the validator rejects them so scripts stay purely in-site.
 
-### Local folders and `$localFolders`
+### Local folders: `$localFolders` and `$localFiles`
 
-When you pick a folder, FlowPilot indexes each game subfolder (including one level of studio folders) and reads its `README.md`, cover image, and `.zip` build. A `forEach` with `"source": "$localFolders"` exposes for each item:
+When you pick a folder, FlowPilot indexes the files in it and in the folders inside it (a folder that holds only folders is a group, so one more level is read). Any file type works.
 
-- `{{item.folderName}}`, `{{item.title}}`, `{{item.readmeText}}`
-- `{{item.coverFile}}`, `{{item.zipFile}}` (files for `uploadFile`), `{{item.coverName}}`, `{{item.zipName}}`
-- `{{item.shortDescription}}`, `{{item.description}}`, `{{item.controls}}`, `{{item.category}}`, `{{item.tags}}`, `{{item.orientation}}`, `{{item.ageRating}}`, `{{item.version}}`
+A `forEach` with `"source": "$localFiles"` runs once per file and exposes:
 
-`uploadFile` passes the file bytes into the page, builds a real `File`, puts it on the `<input type="file">` with `DataTransfer`, and fires `input` and `change`. The bytes travel in 4 MB parts that are joined in the page, so a build is not limited by the size of a single extension message. If the page reloads while the parts are being sent, the step fails instead of attaching an incomplete file.
+- `{{item.name}}`, `{{item.extension}}`, `{{item.sizeKb}}`, `{{item.folderName}}`
+- `item.file`: the file, for `"fileVar": "item.file"`
 
-In `README.md`, single values are read from bullets such as `- **Title:** Sky Hopper`, and `## Description` and `## Controls` sections are read in full, up to the next heading. The [guide](guide.md) has a complete example.
+A `forEach` with `"source": "$localFolders"` runs once per folder and exposes:
 
-Example:
+- `{{item.folderName}}`, `{{item.fileCount}}`, `{{item.fileNames}}`, `item.files` (a list you can loop over with `itemsVar`)
+- `{{item.readmeText}}`, `{{item.title}}` and `{{item.details.<name>}}`: every `- **Label:** value` line and `## Heading` section of the folder's `README.md`, keyed in camelCase (`Invoice no` is `item.details.invoiceNo`)
+- For the DareHop preset: `item.zipFile`, `item.coverFile`, `{{item.zipName}}`, `{{item.coverName}}`, `{{item.shortDescription}}`, `{{item.description}}`, `{{item.controls}}`, `{{item.category}}`, `{{item.tags}}`, `{{item.orientation}}`, `{{item.ageRating}}`, `{{item.version}}`
+
+`uploadFile` takes either `fileVar` or a `file` name. Inside a loop the name is looked up in the current item's folder; elsewhere every folder is searched unless `folder` is given. With several file inputs on the page, the one whose `accept` list fits the file is used; `accept` or `selector` overrides that.
+
+`uploadFile` passes the file bytes into the page, builds a real `File`, puts it on the `<input type="file">` with `DataTransfer`, and fires `input` and `change`. The bytes travel in 4 MB parts that are joined in the page, so a file is not limited by the size of a single extension message. If the page reloads while the parts are being sent, the step fails instead of attaching an incomplete file.
+
+Example, uploading every PDF in the picked folder:
 
 ```json
 [
-  { "type": "forEach", "source": "$localFolders", "itemVar": "item", "continueOnError": true, "steps": [
-    { "type": "if", "condition": { "var": "item.zipFile", "op": "notExists" },
-      "then": [{ "type": "log", "message": "Skipped {{item.folderName}}: no zip", "level": "warn" }],
-      "else": [
-        { "type": "navigate", "url": "/console/games/new" },
-        { "type": "waitFor", "text": "Game file", "timeout": 20000 },
-        { "type": "uploadFile", "fileVar": "item.zipFile", "accept": "zip" },
-        { "type": "type", "text": "Name", "value": "{{item.title}}" },
-        { "type": "select", "target": "Main category", "value": "{{item.category}}" },
-        { "type": "click", "text": "Add the game and upload", "match": "exact" }
+  { "type": "forEach", "source": "$localFiles", "continueOnError": true, "steps": [
+    { "type": "if", "condition": { "var": "item.extension", "op": "eq", "value": "pdf" },
+      "then": [
+        { "type": "navigate", "url": "/documents/new" },
+        { "type": "uploadFile", "fileVar": "item.file" },
+        { "type": "type", "text": "Title", "value": "{{item.name}}" },
+        { "type": "click", "text": "Save", "match": "exact" },
+        { "type": "waitFor", "text": "Saved" }
       ] }
   ] },
   { "type": "extractAll", "selector": "table tbody tr", "saveAs": "rows" },
   { "type": "log", "message": "Collected {{rowsCount}} rows", "level": "success" }
 ]
 ```
+
+The [guide](guide.md) has more examples, and lists the `README.md` lines the DareHop preset reads.
 
 ## Hotkeys
 

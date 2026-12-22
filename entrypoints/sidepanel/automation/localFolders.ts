@@ -1,11 +1,34 @@
-import { parseDareHopReadme } from './readmeParser';
+import { parseDareHopReadme, parseReadmeDetails } from './readmeParser';
 
-/** A game subfolder from the picked local folder, exposed to scripts as {{item.*}}. */
-export interface LocalGameFolder {
+/** One file from the picked local folder, exposed to scripts as an item of "$localFiles". */
+export interface LocalFile {
+  name: string;
+  /** Lower-case extension without the dot, e.g. "pdf". Empty when the name has none. */
+  extension: string;
+  sizeKb: number;
+  /** Name of the folder the file sits in. */
   folderName: string;
-  /** Title parsed from README.md, or the folder name without its version suffix. */
-  title: string;
+  /** The file itself, for uploadFile: "fileVar": "item.file". */
+  file: File;
+}
+
+/** A folder from the picked local folder, exposed to scripts as an item of "$localFolders". */
+export interface LocalFolderItem {
+  folderName: string;
+  /** True for the picked folder itself, false for a folder inside it. */
+  isPickedFolder: boolean;
+  /** The files directly inside the folder, sorted by name. */
+  files: LocalFile[];
+  /** The same file names as one comma-separated text, handy for "contains" conditions. */
+  fileNames: string;
+  fileCount: number;
   readmeText: string;
+  /** Every "- **Label:** value" line and "## Heading" section of README.md, keyed in camelCase. */
+  details: Record<string, string>;
+  /** Title from README.md, or the folder name without a trailing version number. */
+  title: string;
+
+  // Game-store fields read from README.md, used by the DareHop uploader preset.
   shortDescription: string;
   description: string;
   controls: string;
@@ -24,10 +47,15 @@ export interface LocalGameFolder {
   zipFile: File | null;
 }
 
-export interface LocalFolderState {
-  name: string;
-  folders: LocalGameFolder[];
-}
+type FolderScan = {
+  files: File[];
+  subdirs: Array<[string, FileSystemDirectoryHandle]>;
+};
+
+/** Files the operating system adds by itself; they are never something to upload. */
+const IGNORED_FILE = /^(\..*|thumbs\.db|desktop\.ini)$/i;
+
+const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
 
 function titleCase(value: string): string {
   return value.replace(/\b[a-z]/g, (c) => c.toUpperCase());
@@ -37,111 +65,148 @@ function folderTitle(folderName: string): string {
   return folderName.replace(/\s+v?\d+\.\d+(\.\d+)?\s*$/i, '').trim() || folderName;
 }
 
-async function readText(dir: FileSystemDirectoryHandle, name: string): Promise<string> {
-  try {
-    const fh = await dir.getFileHandle(name);
-    return await (await fh.getFile()).text();
-  } catch {
-    return '';
-  }
+function extensionOf(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
 }
 
-export async function indexLocalFolder(
-  root: FileSystemDirectoryHandle,
-): Promise<LocalGameFolder[]> {
-  const out: LocalGameFolder[] = [];
-  const rootFiles: string[] = [];
-
-  const scan = async (dir: FileSystemDirectoryHandle, folderName: string) => {
-    let readmeName = '';
-    let cover: File | null = null;
-    let zip: File | null = null;
-    const entries = (dir as unknown as {
-      entries: () => AsyncIterableIterator<[string, FileSystemHandle]>;
-    }).entries();
-    const subdirs: Array<[string, FileSystemDirectoryHandle]> = [];
-    for await (const [name, handle] of entries) {
-      if (handle.kind === 'directory') {
-        subdirs.push([name, handle as FileSystemDirectoryHandle]);
-        continue;
-      }
-      const lower = name.toLowerCase();
-      if (lower === 'readme.md') readmeName = name;
-      else if (/^cover\.(png|jpe?g|webp)$/.test(lower) && (!cover || lower === 'cover.png')) {
-        cover = await (handle as FileSystemFileHandle).getFile();
-      } else if (lower.endsWith('.zip') && (!zip || lower.includes('darehop'))) {
-        zip = await (handle as FileSystemFileHandle).getFile();
-      }
+async function scan(dir: FileSystemDirectoryHandle): Promise<FolderScan> {
+  const files: File[] = [];
+  const subdirs: Array<[string, FileSystemDirectoryHandle]> = [];
+  const entries = (dir as unknown as {
+    entries: () => AsyncIterableIterator<[string, FileSystemHandle]>;
+  }).entries();
+  for await (const [name, handle] of entries) {
+    if (handle.kind === 'directory') {
+      subdirs.push([name, handle as FileSystemDirectoryHandle]);
+    } else if (!IGNORED_FILE.test(name)) {
+      files.push(await (handle as FileSystemFileHandle).getFile());
     }
-    return { readmeName, cover, zip, subdirs };
-  };
+  }
+  files.sort((a, b) => byName(a.name, b.name));
+  subdirs.sort((a, b) => byName(a[0], b[0]));
+  return { files, subdirs };
+}
 
-  const rootScan = await scan(root, root.name);
-  void rootFiles;
+async function buildItem(folderName: string, isPickedFolder: boolean, found: File[]): Promise<LocalFolderItem> {
+  const readme = found.find((f) => f.name.toLowerCase() === 'readme.md');
+  const readmeText = readme ? await readme.text().catch(() => '') : '';
 
-  const addFolder = async (
-    dir: FileSystemDirectoryHandle,
-    folderName: string,
-    info: { readmeName: string; cover: File | null; zip: File | null },
-  ) => {
-    const readmeText = info.readmeName ? await readText(dir, info.readmeName) : '';
-    const meta = parseDareHopReadme(readmeText || undefined, folderTitle(folderName));
-    out.push({
+  // Conveniences for the game uploader: the cover image and the build to upload.
+  const covers = found.filter((f) => /^cover\.(png|jpe?g|webp)$/i.test(f.name));
+  const cover = covers.find((f) => f.name.toLowerCase() === 'cover.png') ?? covers[0] ?? null;
+  const zips = found.filter((f) => f.name.toLowerCase().endsWith('.zip'));
+  const zip = zips.find((f) => f.name.toLowerCase().includes('darehop')) ?? zips[0] ?? null;
+
+  const meta = parseDareHopReadme(readmeText || undefined, folderTitle(folderName));
+  return {
+    folderName,
+    isPickedFolder,
+    files: found.map((file) => ({
+      name: file.name,
+      extension: extensionOf(file.name),
+      sizeKb: Math.round(file.size / 1024),
       folderName,
-      title: meta.title,
-      readmeText,
-      shortDescription: meta.shortDescription,
-      description: meta.description,
-      controls: meta.controls,
-      category: titleCase(meta.category.replace(/-/g, ' ')),
-      extraCategories: meta.extraCategories.map((c) => titleCase(c.replace(/-/g, ' '))).join(', '),
-      tags: meta.tags.join(', '),
-      orientation: titleCase(meta.orientation),
-      devices: meta.devices.map(titleCase).join(', '),
-      ageRating: titleCase(meta.ageRating),
-      version: meta.version,
-      hasCover: Boolean(info.cover),
-      hasZip: Boolean(info.zip),
-      coverName: info.cover?.name ?? '',
-      zipName: info.zip?.name ?? '',
-      coverFile: info.cover,
-      zipFile: info.zip,
-    });
+      file,
+    })),
+    fileNames: found.map((f) => f.name).join(', '),
+    fileCount: found.length,
+    readmeText,
+    details: parseReadmeDetails(readmeText),
+    title: meta.title,
+    shortDescription: meta.shortDescription,
+    description: meta.description,
+    controls: meta.controls,
+    category: titleCase(meta.category.replace(/-/g, ' ')),
+    extraCategories: meta.extraCategories.map((c) => titleCase(c.replace(/-/g, ' '))).join(', '),
+    tags: meta.tags.join(', '),
+    orientation: titleCase(meta.orientation),
+    devices: meta.devices.map(titleCase).join(', '),
+    ageRating: titleCase(meta.ageRating),
+    version: meta.version,
+    hasCover: Boolean(cover),
+    hasZip: Boolean(zip),
+    coverName: cover?.name ?? '',
+    zipName: zip?.name ?? '',
+    coverFile: cover,
+    zipFile: zip,
   };
+}
+
+/**
+ * Index the picked folder. Every folder inside it that holds files becomes one entry. A folder
+ * that holds only other folders is a group: the folders inside it become entries instead.
+ * The picked folder itself is an entry too when it holds files of its own.
+ */
+export async function indexLocalFolder(root: FileSystemDirectoryHandle): Promise<LocalFolderItem[]> {
+  const out: LocalFolderItem[] = [];
+  const rootScan = await scan(root);
 
   for (const [name, dir] of rootScan.subdirs) {
-    const info = await scan(dir, name);
-    if (info.readmeName || info.zip || info.cover) {
-      await addFolder(dir, name, info);
+    const info = await scan(dir);
+    if (info.files.length > 0) {
+      out.push(await buildItem(name, false, info.files));
       continue;
     }
-    // One level deeper (e.g. production-upload-104/<studio>/<Game> 1.1.0)
     for (const [subName, subDir] of info.subdirs) {
-      const subInfo = await scan(subDir, subName);
-      if (subInfo.readmeName || subInfo.zip || subInfo.cover) {
-        await addFolder(subDir, subName, subInfo);
-      }
+      const subInfo = await scan(subDir);
+      if (subInfo.files.length > 0) out.push(await buildItem(subName, false, subInfo.files));
     }
   }
 
-  // If the picked folder is itself a single game folder
-  if (out.length === 0 && (rootScan.readmeName || rootScan.zip || rootScan.cover)) {
-    await addFolder(root, root.name, rootScan);
-  }
-
-  out.sort((a, b) => a.folderName.localeCompare(b.folderName, undefined, { sensitivity: 'base' }));
+  out.sort((a, b) => byName(a.folderName, b.folderName));
+  if (rootScan.files.length > 0) out.unshift(await buildItem(root.name, true, rootScan.files));
   return out;
 }
 
-export async function findFileInFolder(
-  folders: LocalGameFolder[],
-  folderName: string,
-  fileName: string,
-): Promise<File | null> {
-  const folder = folders.find((f) => f.folderName === folderName);
-  if (!folder) return null;
-  const lower = fileName.toLowerCase();
-  if (lower === folder.coverName.toLowerCase() || /^cover\./.test(lower)) return folder.coverFile;
-  if (lower === folder.zipName.toLowerCase() || lower.endsWith('.zip')) return folder.zipFile;
+/**
+ * Items for "$localFolders": the folders inside the picked folder, or the picked folder
+ * itself when it has no folders with files in it.
+ */
+export function localFolderItems(index: LocalFolderItem[]): LocalFolderItem[] {
+  const inside = index.filter((f) => !f.isPickedFolder);
+  return inside.length > 0 ? inside : index;
+}
+
+/** Items for "$localFiles": every indexed file, the picked folder's own files first. */
+export function localFileItems(index: LocalFolderItem[]): LocalFile[] {
+  return index.flatMap((f) => f.files);
+}
+
+function patternToRegExp(pattern: string): RegExp {
+  const body = pattern
+    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*/g, '.*')
+    .replace(/\?/g, '.');
+  return new RegExp('^' + body + '$', 'i');
+}
+
+function matchIn(folder: LocalFolderItem, pattern: string): File | null {
+  const lower = pattern.toLowerCase();
+  const exact = folder.files.find((f) => f.name.toLowerCase() === lower);
+  if (exact) return exact.file;
+  if (/[*?]/.test(pattern)) {
+    const re = patternToRegExp(pattern);
+    const hit = folder.files.find((f) => re.test(f.name));
+    if (hit) return hit.file;
+  }
+  // Older scripts name the cover or the build loosely ("cover.png" for a cover.jpg).
+  if (/^cover\./.test(lower)) return folder.coverFile;
+  if (lower.endsWith('.zip')) return folder.zipFile;
+  return null;
+}
+
+/**
+ * Find a file by name. The name may use "*" and "?" wildcards, e.g. "*.pdf". With a folder
+ * name only that folder is searched; without one, every indexed folder is.
+ */
+export function findFileInFolder(index: LocalFolderItem[], folderName: string, fileName: string): File | null {
+  const pattern = fileName.trim();
+  if (!pattern) return null;
+  const named = folderName ? index.filter((f) => f.folderName === folderName) : [];
+  for (const folder of named.length > 0 ? named : index) {
+    const hit = matchIn(folder, pattern);
+    if (hit) return hit;
+  }
   return null;
 }

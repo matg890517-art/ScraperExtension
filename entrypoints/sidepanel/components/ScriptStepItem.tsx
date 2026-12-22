@@ -1,30 +1,26 @@
-import type { ReactNode } from 'react';
-import { Box, Chip, Stack, Typography } from '@mui/material';
+import { useContext, type ReactNode } from 'react';
+import { Box, Button, ButtonBase, Chip, Stack, Typography } from '@mui/material';
+import type { SxProps, Theme } from '@mui/material/styles';
 import { alpha, useTheme } from '@mui/material/styles';
-import type { Action, Condition } from '../automation/types';
+import AddRoundedIcon from '@mui/icons-material/AddRounded';
+import type { Action } from '../automation/types';
+import { OP_WORDS, pathKey, type StepPath } from '../automation/stepForms';
+import StepEditor from './StepEditor';
+import { StepEditingContext } from './stepEditing';
 
 type Props = {
   action: Action;
   index: number;
+  /** Where the step is in the script. */
+  path: StepPath;
+  /** How many steps are in the same list. */
+  siblings: number;
   /** The step the engine is running right now, at any nesting depth. */
   activeAction?: Action | null;
 };
 
 type LoopAction = Extract<Action, { type: 'forEach' | 'loop' }>;
 type IfAction = Extract<Action, { type: 'if' }>;
-
-const OP_WORDS: Record<Condition['op'], string> = {
-  exists: 'exists',
-  notExists: 'does not exist',
-  eq: '=',
-  neq: '≠',
-  contains: 'contains',
-  notContains: 'does not contain',
-  gt: '>',
-  lt: '<',
-  truthy: 'is true',
-  falsy: 'is false',
-};
 
 export function summarizeAction(action: Action): string {
   switch (action.type) {
@@ -142,35 +138,92 @@ function Token({ children }: { children: ReactNode }) {
   );
 }
 
-/** An ordinary step: one action, one row. */
-function StepRow({ action, index, active }: { action: Action; index: number; active: boolean }) {
+function NeedsFixingChip() {
+  return <Chip size="small" color="error" variant="outlined" label="fix" sx={{ height: 18, fontSize: '0.62rem' }} />;
+}
+
+/** The line that shows a step. With editing on, clicking it opens or closes the step's form. */
+function StepHeader({ onClick, expanded, sx, children }: { onClick?: () => void; expanded?: boolean; sx?: SxProps<Theme>; children: ReactNode }) {
+  const layout = { display: 'flex', alignItems: 'center', gap: 1, p: 0.85 };
+  if (!onClick) return <Box sx={[layout, ...(Array.isArray(sx) ? sx : [sx])]}>{children}</Box>;
   return (
-    <Stack
-      direction="row"
-      spacing={1}
+    <ButtonBase
+      component="div"
+      onClick={onClick}
+      aria-expanded={expanded}
+      sx={[
+        layout,
+        { width: '100%', justifyContent: 'flex-start', textAlign: 'left', '&:hover': { filter: 'brightness(1.25)' }, '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2 } },
+        ...(Array.isArray(sx) ? sx : [sx]),
+      ]}
+    >
+      {children}
+    </ButtonBase>
+  );
+}
+
+function AddStepButton({ listPath, index, label = 'Add step' }: { listPath: StepPath; index: number; label?: string }) {
+  const editing = useContext(StepEditingContext);
+  if (!editing) return null;
+  return (
+    <Button
+      size="small"
+      startIcon={<AddRoundedIcon sx={{ fontSize: 15 }} />}
+      onClick={(e) => editing.add(listPath, index, e.currentTarget)}
       sx={{
-        alignItems: 'center',
-        p: 0.85,
+        alignSelf: 'flex-start',
+        minHeight: 26,
+        py: 0,
+        px: 1,
+        fontSize: '0.68rem',
+        fontWeight: 600,
+        color: 'text.secondary',
+        border: '1px dashed',
+        borderColor: 'divider',
+        '& .MuiButton-startIcon': { mr: 0.4 },
+      }}
+    >
+      {label}
+    </Button>
+  );
+}
+
+/** An ordinary step: one action, one row. */
+function StepRow({ action, index, path, siblings, active }: Props & { active: boolean }) {
+  const editing = useContext(StepEditingContext);
+  const key = pathKey(path);
+  const open = editing?.openKey === key;
+  const broken = (editing?.errorsByKey.get(key)?.length ?? 0) > 0;
+  return (
+    <Box
+      sx={{
         border: 1,
-        borderColor: active ? 'primary.main' : 'divider',
+        borderColor: active ? 'primary.main' : broken ? 'error.main' : open ? 'text.secondary' : 'divider',
         borderRadius: 1,
+        overflow: 'hidden',
         bgcolor: active ? 'rgba(0, 167, 111, 0.12)' : 'background.default',
       }}
     >
-      <NumberBadge index={index} />
-      <Stack sx={{ flex: 1, minWidth: 0 }} spacing={0}>
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', overflowWrap: 'anywhere', fontSize: '0.72rem' }}>
-          {summarizeAction(action)}
-        </Typography>
-        <Note text={action.note} />
-      </Stack>
-      {action.optional && <OptionalChip />}
-      <Chip size="small" variant="outlined" color={active ? 'primary' : 'default'} label={action.type} sx={{ height: 20, fontSize: '0.66rem' }} />
-    </Stack>
+      <StepHeader onClick={editing ? () => editing.toggle(path) : undefined} expanded={open}>
+        <NumberBadge index={index} />
+        <Stack sx={{ flex: 1, minWidth: 0 }} spacing={0}>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', overflowWrap: 'anywhere', fontSize: '0.72rem' }}>
+            {summarizeAction(action)}
+          </Typography>
+          <Note text={action.note} />
+        </Stack>
+        {broken && <NeedsFixingChip />}
+        {action.optional && <OptionalChip />}
+        <Chip size="small" variant="outlined" color={active ? 'primary' : 'default'} label={action.type} sx={{ height: 20, fontSize: '0.66rem' }} />
+      </StepHeader>
+      {open && <StepEditor action={action} path={path} siblings={siblings} />}
+    </Box>
   );
 }
 
 type Lane = {
+  /** The property of the step that holds this lane's steps. */
+  key: 'then' | 'else' | 'steps';
   /** Shown as a tag above the lane's steps. */
   label: string;
   hint: string;
@@ -185,24 +238,31 @@ type Lane = {
 function ControlBlock({
   action,
   index,
+  path,
+  siblings,
   activeAction,
   accent,
   keyword,
   summary,
   lanes,
-}: Props & { accent: string; keyword: string; summary: ReactNode; lanes: Lane[] }) {
+  footer,
+}: Props & { accent: string; keyword: string; summary: ReactNode; lanes: Lane[]; footer?: ReactNode }) {
+  const editing = useContext(StepEditingContext);
+  const key = pathKey(path);
+  const open = editing?.openKey === key;
+  const broken = (editing?.errorsByKey.get(key)?.length ?? 0) > 0;
   const running = activeAction != null && (activeAction === action || lanes.some((lane) => containsAction(lane.steps, activeAction)));
   return (
     <Box
       sx={{
         border: 1,
-        borderColor: alpha(accent, running ? 0.85 : 0.4),
+        borderColor: broken ? 'error.main' : alpha(accent, running || open ? 0.85 : 0.4),
         borderRadius: 1,
         overflow: 'hidden',
         bgcolor: alpha(accent, 0.04),
       }}
     >
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', p: 0.85, bgcolor: alpha(accent, running ? 0.24 : 0.13) }}>
+      <StepHeader onClick={editing ? () => editing.toggle(path) : undefined} expanded={open} sx={{ bgcolor: alpha(accent, running ? 0.24 : 0.13) }}>
         <NumberBadge index={index} />
         <Stack sx={{ flex: 1, minWidth: 0 }} spacing={0}>
           <Typography variant="caption" sx={{ display: 'block', overflowWrap: 'anywhere', fontSize: '0.72rem', lineHeight: 1.7, color: 'text.primary' }}>
@@ -227,8 +287,10 @@ function ControlBlock({
           </Typography>
           <Note text={action.note} />
         </Stack>
+        {broken && <NeedsFixingChip />}
         {action.optional && <OptionalChip />}
-      </Stack>
+      </StepHeader>
+      {open && <StepEditor action={action} path={path} siblings={siblings} />}
       <Stack spacing={0.9} sx={{ pl: 0.75, pr: 0.6, py: 0.75 }}>
         {lanes.map((lane) => (
           <Box key={lane.label} sx={{ pl: 0.75, borderLeft: 2, borderColor: alpha(lane.color, 0.6) }}>
@@ -260,29 +322,35 @@ function ControlBlock({
                 </Typography>
               )}
               {lane.steps.map((child, ci) => (
-                <ScriptStepItem key={ci} action={child} index={ci} activeAction={activeAction} />
+                <ScriptStepItem key={ci} action={child} index={ci} path={[...path, lane.key, ci]} siblings={lane.steps.length} activeAction={activeAction} />
               ))}
+              <AddStepButton listPath={[...path, lane.key]} index={lane.steps.length} />
             </Stack>
           </Box>
         ))}
+        {footer}
       </Stack>
     </Box>
   );
 }
 
-function IfBlock({ action, index, activeAction }: Props & { action: IfAction }) {
+function IfBlock({ action, index, path, siblings, activeAction }: Props & { action: IfAction }) {
   const { palette } = useTheme();
   const { condition } = action;
-  const lanes: Lane[] = [{ label: 'THEN', hint: 'when it is true', color: palette.success.light, steps: action.then }];
-  if (action.else?.length) lanes.push({ label: 'ELSE', hint: 'otherwise', color: palette.error.light, steps: action.else });
+  const hasElse = Boolean(action.else?.length);
+  const lanes: Lane[] = [{ key: 'then', label: 'THEN', hint: 'when it is true', color: palette.success.light, steps: action.then }];
+  if (hasElse) lanes.push({ key: 'else', label: 'ELSE', hint: 'otherwise', color: palette.error.light, steps: action.else ?? [] });
   return (
     <ControlBlock
       action={action}
       index={index}
+      path={path}
+      siblings={siblings}
       activeAction={activeAction}
       accent={palette.warning.main}
       keyword="IF"
       lanes={lanes}
+      footer={hasElse ? undefined : <AddStepButton listPath={[...path, 'else']} index={0} label="Add an ELSE branch" />}
       summary={
         <>
           <Token>{condition.var}</Token> {OP_WORDS[condition.op] ?? condition.op}
@@ -298,16 +366,18 @@ function IfBlock({ action, index, activeAction }: Props & { action: IfAction }) 
   );
 }
 
-function LoopBlock({ action, index, activeAction }: Props & { action: LoopAction }) {
+function LoopBlock({ action, index, path, siblings, activeAction }: Props & { action: LoopAction }) {
   const { palette } = useTheme();
   return (
     <ControlBlock
       action={action}
       index={index}
+      path={path}
+      siblings={siblings}
       activeAction={activeAction}
       accent={palette.info.main}
       keyword="REPEAT"
-      lanes={[{ label: 'DO', hint: 'once per ' + (action.itemVar ?? 'item'), color: palette.info.light, steps: action.steps }]}
+      lanes={[{ key: 'steps', label: 'DO', hint: 'once per ' + (action.itemVar ?? 'item'), color: palette.info.light, steps: action.steps }]}
       summary={
         <>
           for each <Token>{action.itemVar ?? 'item'}</Token> in <Token>{loopSource(action)}</Token>
@@ -317,8 +387,10 @@ function LoopBlock({ action, index, activeAction }: Props & { action: LoopAction
   );
 }
 
-export default function ScriptStepItem({ action, index, activeAction = null }: Props) {
-  if (action.type === 'if') return <IfBlock action={action} index={index} activeAction={activeAction} />;
-  if (action.type === 'forEach' || action.type === 'loop') return <LoopBlock action={action} index={index} activeAction={activeAction} />;
-  return <StepRow action={action} index={index} active={activeAction === action} />;
+export default function ScriptStepItem({ action, index, path, siblings, activeAction = null }: Props) {
+  if (action.type === 'if') return <IfBlock action={action} index={index} path={path} siblings={siblings} activeAction={activeAction} />;
+  if (action.type === 'forEach' || action.type === 'loop') {
+    return <LoopBlock action={action} index={index} path={path} siblings={siblings} activeAction={activeAction} />;
+  }
+  return <StepRow action={action} index={index} path={path} siblings={siblings} active={activeAction === action} />;
 }

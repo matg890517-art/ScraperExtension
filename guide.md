@@ -16,7 +16,7 @@ This guide is also available inside the extension: click the book icon in the to
 - **Top bar**: the run status, the Guide button (book icon) and the Keyboard shortcuts button.
 - **Script switcher**: pick a script, or use New, Duplicate, Import JSON, Export JSON, and Reset Default or Delete.
 - **Local folder bar**: appears only when the script reads files from your computer.
-- **Steps / JSON tab**: the steps as a list, and the raw JSON editor.
+- **Steps / JSON tab**: the steps as a list you can edit, and the raw JSON editor.
 - **Extracted Data tab**: everything the script collected, with JSON and CSV export.
 - **Logs tab**: a timestamped line for each thing the script did.
 - **Bottom bar**: Run, Pause or Resume, Stop, the step counter and the elapsed time.
@@ -32,7 +32,19 @@ FlowPilot always works on the tab that was active when you pressed Run. It canno
 
 ## 4. Write your own script
 
-Click New, then open the JSON view in the Steps / JSON tab. A script is an array of steps, and each step is an object with a `type`:
+Click New. You can build the script in the Steps list, in the JSON view, or switch between the two; they always show the same script.
+
+**In the Steps list.**
+
+- Click **Add step** and choose an action. The new step opens with a form for its values.
+- Click any step to open its form and change a value. Changes are saved as you type. Click the step again, or Done, to close it.
+- The buttons under the form move the step up or down, duplicate it, add a step right below it, or delete it. Deleting an `if` or a loop also deletes the steps inside it, so it asks for a second click.
+- Every THEN, ELSE and DO lane has its own **Add step**. An `if` without an else has **Add an ELSE branch**.
+- A step that is missing something is outlined in red with a `fix` tag, and its form says what is needed.
+
+The list is locked while a script is running.
+
+**In the JSON view.** A script is an array of steps, and each step is an object with a `type`:
 
 ```json
 [
@@ -44,7 +56,7 @@ Click New, then open the JSON view in the Steps / JSON tab. A script is an array
 ]
 ```
 
-The editor checks the JSON as you type and shows what is wrong. Two fields work on every step:
+The JSON view checks the script as you type and shows what is wrong. A few rarely used settings, such as the `columns` switch of `extractAll`, can only be set there. Two fields work on every step:
 
 - `note`: a comment shown in the Steps list, because JSON has no comments.
 - `optional`: when `true`, a failure of the step is logged as a warning and the run continues.
@@ -96,7 +108,7 @@ Any text field can contain placeholders such as `{{name}}` or `{{item.title}}`. 
 
 A `forEach` gets its items from one of three places:
 
-- `"source": "$localFolders"`: the game folders inside the folder you picked.
+- `"source": "$localFolders"` or `"$localFiles"`: the folders or the files in the folder you picked. See section 8.
 - `"items": [...]`: a list written in the script.
 - `"itemsVar": "rows"`: a list saved earlier.
 
@@ -117,41 +129,52 @@ In the Steps list a loop and an `if` are drawn as blocks around the steps they c
 
 ## 8. Local folders and file uploads
 
-A web page cannot read your disk, so FlowPilot asks you to pick a folder. Click Pick Local Folder and choose the folder that holds your game folders. Each game folder may contain:
+A web page cannot read your disk, so FlowPilot asks you to pick a folder. Click Pick Local Folder and choose the folder that holds what you want to work with. Any kind of file works: documents, images, spreadsheets, archives.
 
-- `README.md` with the game's details.
-- A cover image named `cover.png`, `cover.jpg` or `cover.webp`.
-- A `.zip` build. If there are several, the one with `darehop` in its name is used.
+A script can go through that folder in two ways:
 
-Game folders can sit directly in the picked folder or one level down, inside a studio folder. FlowPilot reads these lines from `README.md`:
+- `"source": "$localFiles"`: one pass per file.
+- `"source": "$localFolders"`: one pass per folder inside the picked folder. Use this when each folder is one record, for example a product with its photos and a text file of details.
 
-```markdown
-- **Title:** Sky Hopper
-- **One line about it:** Hop between clouds and dodge the birds.
-- **Main category:** Arcade
-- **Tags:** jump, casual, endless
-- **Orientation:** Portrait
-- **Age rating:** Everyone
-- **Version:** 1.1.0
-
-## Description
-A longer description. It can run over several lines.
-
-## Controls
-- Tap or press Space to hop.
-```
-
-A missing line gets a default: the title comes from the folder name, the category is Arcade, the orientation is Landscape, the age rating is Everyone and the version is 1.1.0.
-
-In a loop over `$localFolders`, each item offers `{{item.folderName}}`, `{{item.title}}`, `{{item.shortDescription}}`, `{{item.description}}`, `{{item.controls}}`, `{{item.category}}`, `{{item.tags}}`, `{{item.orientation}}`, `{{item.ageRating}}` and `{{item.version}}`, plus the files `item.zipFile` and `item.coverFile`.
-
-To attach a file, point `uploadFile` at one of those files:
+**One pass per file.** Each item offers `{{item.name}}`, `{{item.extension}}` (lower case, without the dot), `{{item.sizeKb}}` and `{{item.folderName}}`, plus the file itself as `item.file`:
 
 ```json
-{ "type": "uploadFile", "fileVar": "item.zipFile", "accept": "zip" }
+{ "type": "forEach", "source": "$localFiles", "steps": [
+  { "type": "if",
+    "condition": { "var": "item.extension", "op": "eq", "value": "pdf" },
+    "then": [
+      { "type": "uploadFile", "fileVar": "item.file" },
+      { "type": "click", "text": "Upload" },
+      { "type": "waitFor", "text": "Upload complete" }
+    ] }
+] }
 ```
 
-`accept` tells FlowPilot which file input to use when the page has more than one: `zip` or `image`. You can also give a `selector`. Files larger than 4 MB are sent to the page in parts and joined there, so large builds work; the log shows how many parts were sent.
+**One pass per folder.** Each item offers `{{item.folderName}}`, `{{item.fileCount}}` and `{{item.fileNames}}` (the names as one text, for `contains` conditions). Name the file you want with `file`. `*` and `?` are wildcards:
+
+```json
+{ "type": "uploadFile", "file": "*.pdf" }
+```
+
+Inside a loop FlowPilot looks in the current item's folder. Anywhere else it looks in every folder, unless you add `"folder": "January"`.
+
+**Which folders count.** Every folder inside the picked folder that holds files is one item. A folder that holds only other folders is treated as a group, and the folders inside it become the items. Deeper levels are not read. If the picked folder has no folders with files, the picked folder itself is the one item. Files lying directly in the picked folder are always part of `$localFiles`. System files such as `.DS_Store` and `Thumbs.db` are skipped.
+
+**Details from a README.md.** If a folder contains a `README.md`, FlowPilot reads it so a script can type its values into a form:
+
+```markdown
+- **Client:** Acme Ltd
+- **Invoice no:** 2026-014
+
+## Notes
+Pay within 30 days.
+```
+
+Every `- **Label:** value` line and every `## Heading` section becomes `{{item.details.<name>}}`, with the name in camelCase: `{{item.details.client}}`, `{{item.details.invoiceNo}}`, `{{item.details.notes}}`. The whole text is in `{{item.readmeText}}`, and `{{item.title}}` is the README's `Title` line or, without one, the folder name.
+
+**Choosing the file input.** When a page has several file inputs, FlowPilot picks the one whose accepted types fit the file. To decide yourself, add `accept` with a word from that input's list, such as `pdf`, `zip` or `image`, or give a `selector`.
+
+Files larger than 4 MB are sent to the page in parts and joined there, so large files work; the log shows how many parts were sent.
 
 The folder is only read after you pick it, and you have to pick it again each time you reopen the side panel.
 
@@ -207,6 +230,29 @@ On a Mac use `⌘` in place of `Ctrl`.
 
 **#1 DareHop In-Site Game Uploader.** Sign in to `dev.darehop.com`, keep that tab active, pick your upload folder and press Run. For each game folder with a `.zip` it creates the game, fills the store page from `README.md`, and submits the build for review. Folders without a `.zip` are skipped. At the end it collects the Uploads table.
 
+Each game folder holds a `README.md`, a cover image named `cover.png`, `cover.jpg` or `cover.webp`, and a `.zip` build. For this preset FlowPilot adds a few ready-made values on top of the general ones from section 8:
+
+- `item.zipFile` and `item.coverFile`: the build and the cover. With several `.zip` files, the one with `darehop` in its name is used.
+- `{{item.shortDescription}}`, `{{item.description}}`, `{{item.controls}}`, `{{item.category}}`, `{{item.tags}}`, `{{item.orientation}}`, `{{item.ageRating}}` and `{{item.version}}`, read from these `README.md` lines:
+
+```markdown
+- **Title:** Sky Hopper
+- **One line about it:** Hop between clouds and dodge the birds.
+- **Main category:** Arcade
+- **Tags:** jump, casual, endless
+- **Orientation:** Portrait
+- **Age rating:** Everyone
+- **Version:** 1.1.0
+
+## Description
+A longer description. It can run over several lines.
+
+## Controls
+- Tap or press Space to hop.
+```
+
+A missing line gets a default: the title comes from the folder name, the category is Arcade, the orientation is Landscape, the age rating is Everyone and the version is 1.1.0.
+
 **#2 DareHop In-Site Ops Reviewer.** Open a DareHop games, uploads or review list and press Run. It scrolls to load every row and collects the table into Extracted Data.
 
 Both are ordinary scripts. If DareHop renames a button or field, edit that step in the JSON view. Reset Default brings the original back.
@@ -219,4 +265,5 @@ Both are ordinary scripts. If DareHop renames a button or field, edit that step 
 - **"This script uses the local folder"**: click Pick Local Folder. The folder has to be picked again after the side panel is reopened.
 - **A dropdown does not change**: use `select` with `target` set to the dropdown's label, and `value` set to the option text as shown.
 - **Nothing happens on Run**: the active tab may be a Chrome page, where extensions cannot run. Switch to a normal web page.
-- **One game failed in the uploader**: look for its `failed` row in Extracted Data, fix the cause and run again with only that folder.
+- **"File not found for uploadFile"**: check the name against the folder's files, or use a wildcard such as `*.pdf`. Outside a loop, add `folder`.
+- **One item failed in a loop**: look for its `failed` row in Extracted Data, fix the cause and run again with only that folder.

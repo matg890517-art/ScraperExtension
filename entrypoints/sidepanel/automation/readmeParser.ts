@@ -147,6 +147,48 @@ function normalizeLanguages(raw?: string): string[] {
   return out.size > 0 ? Array.from(out) : ['en'];
 }
 
+function detailKey(label: string): string {
+  const words = label
+    .replace(/[`*_]/g, '')
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean);
+  return words
+    .map((w, i) => (i === 0 ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()))
+    .join('');
+}
+
+/**
+ * Read a README.md as a set of named values, whatever it describes. Every "- **Label:** value"
+ * line (or plain "- Label: value") and every "## Heading" section becomes one entry, keyed in
+ * camelCase: "Main category" is "mainCategory". The first value found for a key wins.
+ */
+export function parseReadmeDetails(markdown: string | undefined): Record<string, string> {
+  const md = markdown ?? '';
+  const out: Record<string, string> = {};
+  const put = (label: string, value: string) => {
+    const key = detailKey(label);
+    const text = value.trim().replace(/^\x60|\x60$/g, '');
+    if (key && text && out[key] === undefined) out[key] = text;
+  };
+
+  for (const line of md.split(/\r?\n/)) {
+    const bold = line.match(/^\s*[-*]\s*\*\*(.+?):?\*\*:?\s*(.+)$/);
+    if (bold?.[1] && bold[2]) {
+      put(bold[1], bold[2]);
+      continue;
+    }
+    // A plain bullet counts only when the label is short, so ordinary sentences are left out.
+    const plain = line.match(/^\s*[-*]\s*([A-Za-z][^:*]{0,38}):\s+(.+)$/);
+    if (plain?.[1] && plain[2] && plain[1].trim().split(/\s+/).length <= 4) put(plain[1], plain[2]);
+  }
+
+  const sections = /^#{2,4}\s+(.+?)[^\S\n]*\n([\s\S]*?)(?=^#{1,4}\s+|(?![\s\S]))/gm;
+  for (const match of md.matchAll(sections)) {
+    if (match[1] && match[2]) put(match[1], match[2]);
+  }
+  return out;
+}
+
 function deterministicHue(title: string): number {
   let hash = 0;
   for (let i = 0; i < title.length; i++) {

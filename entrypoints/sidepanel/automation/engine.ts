@@ -518,10 +518,30 @@ function pageAgent(cmd: PageCommand): PageResult {
         const wanted = safeQueryAll(String(cmd.selector))[0];
         idx = inputs.findIndex((i) => i === wanted);
       }
-      const hint = low(String(cmd.accept ?? ''));
+      const fileName = low(String(cmd.fileName ?? ''));
+      const fileType = low(String(cmd.fileType ?? ''));
+      // Without a hint from the script, pick the input whose "accept" list allows this file:
+      // ".pdf" by extension, "image/*" by kind, or the exact type.
+      if (idx < 0 && !cmd.accept && (fileName || fileType)) {
+        idx = inputs.findIndex((i) =>
+          low(i.getAttribute('accept'))
+            .split(',')
+            .map((t) => t.trim())
+            .filter(Boolean)
+            .some((t) =>
+              t.startsWith('.')
+                ? fileName.endsWith(t)
+                : t.endsWith('/*')
+                  ? fileType.startsWith(t.slice(0, -1))
+                  : t === fileType,
+            ),
+        );
+      }
+      const hint = low(String(cmd.accept || fileType || fileName));
       if (idx < 0 && hint) {
         idx = inputs.findIndex((i) => {
           const a = low(i.getAttribute('accept'));
+          if (!a) return false;
           if (hint.includes('zip')) return a.includes('zip');
           if (hint.includes('image') || hint.includes('cover') || hint.includes('png')) return a.includes('image') || a.includes('png');
           return a.includes(hint);
@@ -949,7 +969,9 @@ async function execute(tabId: number, raw: Action, state: RunState, depth: numbe
         const findInput = {
           op: 'findFileInput',
           selector: raw.selector ? S(raw.selector) : '',
-          accept: raw.accept ?? file.type ?? file.name,
+          accept: raw.accept ? S(raw.accept) : '',
+          fileName: file.name,
+          fileType: guessMime(file.name, file.type),
         };
         await pollUntil(
           async () => (await inPage(tabId, findInput)).ok,
@@ -1077,6 +1099,9 @@ async function execute(tabId: number, raw: Action, state: RunState, depth: numbe
         if (raw.source === '$localFolders') {
           if (!options.getLocalFolders) throw new Error('No local folder support.');
           items = await options.getLocalFolders();
+        } else if (raw.source === '$localFiles') {
+          if (!options.getLocalFiles) throw new Error('No local folder support.');
+          items = await options.getLocalFiles();
         } else if (Array.isArray(raw.items)) {
           items = raw.items.map((i) => interpolateUnknown(i, vars));
         } else if (raw.itemsVar) {
@@ -1200,6 +1225,9 @@ const ACTION_TYPES = new Set([
   'log',
 ]);
 
+/** What a forEach "source" can read from the picked local folder. */
+const LOCAL_SOURCES = new Set(['$localFolders', '$localFiles']);
+
 export function validateScript(raw: unknown): { valid: boolean; errors: string[]; script?: Script } {
   const errors: string[] = [];
   const list = Array.isArray(raw)
@@ -1274,6 +1302,8 @@ export function validateScript(raw: unknown): { valid: boolean; errors: string[]
         case 'loop':
           if (!str(a.source) && !str(a.itemsVar) && !Array.isArray(a.items)) {
             errors.push(loc + ' (' + String(a.type) + '): requires "source", "itemsVar", or "items".');
+          } else if (str(a.source) && !LOCAL_SOURCES.has(a.source as string)) {
+            errors.push(loc + ' (' + String(a.type) + '): "source" must be "$localFolders" or "$localFiles".');
           }
           if (!Array.isArray(a.steps)) errors.push(loc + ' (' + String(a.type) + '): requires array "steps".');
           else walk(a.steps, loc + '.steps');
@@ -1304,7 +1334,7 @@ export function validateScript(raw: unknown): { valid: boolean; errors: string[]
 export function scriptUsesLocalFolder(script: Script): boolean {
   for (const a of script) {
     if (a.type === 'uploadFile') return true;
-    if ((a.type === 'forEach' || a.type === 'loop') && a.source === '$localFolders') return true;
+    if ((a.type === 'forEach' || a.type === 'loop') && a.source && LOCAL_SOURCES.has(a.source)) return true;
     if ((a.type === 'forEach' || a.type === 'loop') && scriptUsesLocalFolder(a.steps)) return true;
     if (a.type === 'if' && (scriptUsesLocalFolder(a.then) || scriptUsesLocalFolder(a.else ?? []))) return true;
   }

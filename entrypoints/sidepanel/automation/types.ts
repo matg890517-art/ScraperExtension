@@ -66,14 +66,14 @@ export type Action = Noted &
       }
     | {
         type: 'uploadFile';
-        /** Variable holding a File from the picked local folder, e.g. "item.zipFile". */
+        /** Variable holding a File from the picked local folder, e.g. "item.file". */
         fileVar?: string;
-        /** Or a file name inside a game subfolder, e.g. "cover.png". */
+        /** Or a file name, e.g. "report.pdf". "*" and "?" are wildcards: "*.pdf". */
         file?: string;
-        /** Game subfolder to look in when using "file" (default "{{item.folderName}}"). */
+        /** Folder to look in when using "file" (default: the loop item's folder, else every folder). */
         folder?: string;
         selector?: string;
-        /** Hint used to choose between several file inputs: "zip" or "image". */
+        /** Picks between several file inputs by their accept list, e.g. "pdf", "zip" or "image". */
         accept?: string;
         timeout?: number;
       }
@@ -114,7 +114,7 @@ export type Action = Noted &
     | { type: 'setVar'; name: string; value: unknown }
     | {
         type: 'forEach' | 'loop';
-        /** "$localFolders" iterates the subfolders of the picked local folder. */
+        /** "$localFolders" loops over the folders in the picked local folder, "$localFiles" over its files. */
         source?: string;
         itemsVar?: string;
         /** Inline array of items. */
@@ -161,4 +161,6 @@ export interface RunOptions {
   resolveFile?: (fileVar: string | undefined, fileName: string | undefined, folder: string | undefined, vars: Record<string, unknown>) => Promise<File | null>;
   /** Return items for forEach source "$localFolders". */
   getLocalFolders?: () => Promise<unknown[]>;
+  /** Return items for forEach source "$localFiles". */
+  getLocalFiles?: () => Promise<unknown[]>;
 }
