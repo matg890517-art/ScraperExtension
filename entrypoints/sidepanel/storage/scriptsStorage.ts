@@ -49,8 +49,20 @@ export async function loadScripts(): Promise<SavedScript[]> {
   } catch {
     stored = [];
   }
-  const defaults = defaultScripts().map((d) => stored.find((s) => s.id === d.id) ?? d);
-  const customs = stored.filter((s) => !defaultScriptFor(s.id));
+  // A preset keeps the steps the user edited, but its number, name and description are the current ones.
+  const defaults = defaultScripts().map((d) => {
+    const mine = stored.find((s) => s.id === d.id);
+    return mine ? { ...mine, name: d.name, description: d.description, kind: d.kind } : d;
+  });
+  // A stored preset that is no longer built in was written for an older DareHop console. It is
+  // kept as an ordinary script, marked as old, so that nothing the user edited is lost.
+  const customs = stored
+    .filter((s) => !defaultScriptFor(s.id))
+    .map((s) =>
+      s.kind === 'custom'
+        ? s
+        : { ...s, kind: 'custom' as const, name: s.name.replace(/^#\d+\s+/, '').replace(/ \(old console\)$/, '') + ' (old console)' },
+    );
   const base = customs.length || stored.length ? customs : SAMPLE_SCRIPTS.map((s) => ({ ...s }));
   return [...defaults, ...base];
 }

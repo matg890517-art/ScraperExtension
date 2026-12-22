@@ -130,7 +130,7 @@ export type Action = Noted &
 
 export type Script = Action[];
 
-export type ScriptKind = 'default-uploader' | 'default-reviewer' | 'custom';
+export type ScriptKind = 'default-uploader' | 'default-updater' | 'default-reviewer' | 'custom';
 
 export interface SavedScript {
   id: string;

@@ -41,7 +41,7 @@ import {
 } from './automation/engine';
 import { findFileInFolder, indexLocalFolder, localFileItems, localFolderItems, type LocalFolderItem } from './automation/localFolders';
 import type { Action, DataRow, LogEntry, LogLevel, SavedScript } from './automation/types';
-import { defaultScriptFor, DEFAULT_REVIEWER_ID, DEFAULT_UPLOADER_ID } from './presets/defaultScripts';
+import { defaultScriptFor, DEFAULT_ORDER } from './presets/defaultScripts';
 import { createScriptRecord, loadScripts, saveScripts } from './storage/scriptsStorage';
 import ScriptEditor from './components/ScriptEditor';
 import ExtractedDataPanel from './components/ExtractedDataPanel';
@@ -334,14 +334,11 @@ export default function App() {
   const handlers = useRef({ handleRun, handleTogglePause, handleStop, exportData, scripts });
   handlers.current = { handleRun, handleTogglePause, handleStop, exportData, scripts };
 
-  const selectBySlot = useCallback((slot: 1 | 2 | 3) => {
+  /** Alt+1..3 pick the built-in presets in their order; Alt+4 picks the first script of your own. */
+  const selectBySlot = useCallback((slot: number) => {
     const list = handlers.current.scripts;
-    const target =
-      slot === 1
-        ? list.find((s) => s.id === DEFAULT_UPLOADER_ID)
-        : slot === 2
-          ? list.find((s) => s.id === DEFAULT_REVIEWER_ID)
-          : list.find((s) => !defaultScriptFor(s.id));
+    const presetId = DEFAULT_ORDER[slot - 1];
+    const target = presetId ? list.find((s) => s.id === presetId) : list.find((s) => !defaultScriptFor(s.id));
     if (target) {
       setActiveId(target.id);
       setTab(0);
@@ -415,9 +412,9 @@ export default function App() {
         } else if (key === 's') {
           e.preventDefault();
           handlers.current.handleStop();
-        } else if (key === '1' || key === '2' || key === '3') {
+        } else if (key === '1' || key === '2' || key === '3' || key === '4') {
           e.preventDefault();
-          selectBySlot(Number(key) as 1 | 2 | 3);
+          selectBySlot(Number(key));
         } else if (key === 'e') {
           e.preventDefault();
           handlers.current.exportData();

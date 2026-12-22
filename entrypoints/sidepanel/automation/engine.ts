@@ -929,6 +929,8 @@ async function execute(tabId: number, raw: Action, state: RunState, depth: numbe
         const target = S(raw.target ?? '');
         const selector = raw.selector ? S(raw.selector) : raw.by === 'selector' ? target : '';
         const value = S(raw.value);
+        // An empty value would match the first option of any list, so it is refused here.
+        if (!value.trim()) throw new Error('Nothing to select in "' + (target || selector) + '": the value is empty.');
         let kind = '';
         await pollUntil(
           async () => {
@@ -1059,7 +1061,7 @@ async function execute(tabId: number, raw: Action, state: RunState, depth: numbe
         if (!r.ok) throw new Error('Nothing found to extract: ' + (raw.selector ?? raw.text ?? ''));
         const value = String(r.value ?? '');
         vars[raw.saveAs] = value;
-        state.data.push({ source: 'extract:' + raw.saveAs, row: { field: raw.label ?? raw.saveAs, value } });
+        state.data.push({ source: 'extract:' + raw.saveAs, row: { field: raw.label ? S(raw.label) : raw.saveAs, value } });
         publishData(state);
         log(state, 'info', 'Extracted ' + raw.saveAs + ' = ' + JSON.stringify(value.slice(0, 120)));
         break;

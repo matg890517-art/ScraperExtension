@@ -219,43 +219,74 @@ These work while the side panel has focus:
 | `Ctrl+Enter` | Run the selected script |
 | `Alt+P` | Pause or resume |
 | `Esc` or `Alt+S` | Stop |
-| `Alt+1` | Switch to preset #1 |
-| `Alt+2` | Switch to preset #2 |
-| `Alt+3` | Switch to the first custom script |
+| `Alt+1` | Switch to preset #1, the New Game Uploader |
+| `Alt+2` | Switch to preset #2, the New Version Uploader |
+| `Alt+3` | Switch to preset #3, the Ops Reviewer |
+| `Alt+4` | Switch to the first custom script |
 | `Alt+E` | Export extracted data, or logs, as JSON |
 
 On a Mac use `⌘` in place of `Ctrl`.
 
-## 12. The two DareHop presets
+## 12. The three DareHop presets
 
-**#1 DareHop In-Site Game Uploader.** Sign in to `dev.darehop.com`, keep that tab active, pick your upload folder and press Run. For each game folder with a `.zip` it creates the game, fills the store page from `README.md`, and submits the build for review. Folders without a `.zip` are skipped. At the end it collects the Uploads table.
+All three work in the DareHop developer console tab you are signed in to. A game belongs to one developer account, so sign in to that account first.
 
-Each game folder holds a `README.md`, a cover image named `cover.png`, `cover.jpg` or `cover.webp`, and a `.zip` build. For this preset FlowPilot adds a few ready-made values on top of the general ones from section 8:
+**#1 DareHop New Game Uploader.** Creates a new game for every game folder. Use it only for a game that is not on DareHop yet: a second run makes a second copy. For each folder it:
 
-- `item.zipFile` and `item.coverFile`: the build and the cover. With several `.zip` files, the one with `darehop` in its name is used.
-- `{{item.shortDescription}}`, `{{item.description}}`, `{{item.controls}}`, `{{item.category}}`, `{{item.tags}}`, `{{item.orientation}}`, `{{item.ageRating}}` and `{{item.version}}`, read from these `README.md` lines:
+1. Opens New game, attaches the zip, and fills Version, Title, Short description and Main category.
+2. Attaches the cover and clicks "Add the game and upload".
+3. Opens the Details tab and fills Description, Controls, Tags, Orientation and Age rating, then saves.
+4. Opens the version, waits for the automatic checks and submits it for review.
+
+**#2 DareHop New Version Uploader.** Uploads each folder as a new version of the game that already has the same title. For each folder it:
+
+1. Searches your games and opens the one with exactly that title.
+2. Opens "Upload new version", attaches the zip, and fills Version and Build summary.
+3. Waits for the automatic checks and submits the version for review.
+
+A game that is not in the list of the account you are signed in to fails, and nothing is uploaded for it. So does a version number that was uploaded before.
+
+**#3 DareHop Ops Reviewer.** Open a DareHop games, uploads or review list and press Run. It scrolls to load every row and collects the table into Extracted Data.
+
+**Settings.** The uploaders start with a few `setVar` steps. Click one in the Steps list to change its value:
+
+- `submitForReview`: `yes` submits after the checks. `no` stops there, so you can look first and submit by hand.
+- `rollout` (preset #2): how an update goes out after the approval, `5% of players first` or `Everyone at once`.
+- `buildSummary` (preset #2): what the reviewer reads first, for every game in the run.
+
+**Coin games are never submitted.** When a game's README has Coin packages to enter, the uploaders stop after the checks and say so in the log. Turn Coins on in the game's Coins tab, add the packages, then submit it.
+
+**What each game folder holds.** A `README.md`, a cover image named `cover.png`, `cover.jpg` or `cover.webp`, and a `.zip` build. With several `.zip` files, the one with `darehop` in its name is used. The uploaders read these parts of the README:
 
 ```markdown
-- **Title:** Sky Hopper
+- **Game name:** Sky Hopper
 - **One line about it:** Hop between clouds and dodge the birds.
 - **Main category:** Arcade
 - **Tags:** jump, casual, endless
 - **Orientation:** Portrait
+- **Devices:** Desktop, Mobile, Tablet
 - **Age rating:** Everyone
 - **Version:** 1.1.0
 
-## Description
+### Description
 A longer description. It can run over several lines.
 
-## Controls
-- Tap or press Space to hop.
+### Controls
+Tap or press Space to hop.
+
+## Coin packages
+Turn Coins on in the game's Coins tab, then add these packages.
 ```
 
-A missing line gets a default: the title comes from the folder name, the category is Arcade, the orientation is Landscape, the age rating is Everyone and the version is 1.1.0.
+- `Main category` has to be written as the console names it, for example `Board & Card`.
+- A game counts as a Coin game when its `Coin packages` section contains "Turn Coins on".
+- A `## Build summary` section, when a README has one, is used in place of the `buildSummary` setting.
 
-**#2 DareHop In-Site Ops Reviewer.** Open a DareHop games, uploads or review list and press Run. It scrolls to load every row and collects the table into Extracted Data.
+**What the uploaders leave to you.** Coin packages, More categories and Languages are not filled in. Of the devices, only Tablet is added to the Desktop and Mobile a new game starts with.
 
-Both are ordinary scripts. If DareHop renames a button or field, edit that step in the JSON view. Reset Default brings the original back.
+**When a game fails.** The log names the step and Extracted Data gets a `failed` row, then the run goes on with the next folder. In preset #1, a failure before "Add the game and upload" means nothing was created. After it, the game exists on DareHop: finish it by hand, because another run would create a second copy.
+
+All three are ordinary scripts. If DareHop renames a button or field, click that step and change it. Reset Default brings the original back.
 
 ## 13. Troubleshooting
 
@@ -266,4 +297,5 @@ Both are ordinary scripts. If DareHop renames a button or field, edit that step 
 - **A dropdown does not change**: use `select` with `target` set to the dropdown's label, and `value` set to the option text as shown.
 - **Nothing happens on Run**: the active tab may be a Chrome page, where extensions cannot run. Switch to a normal web page.
 - **"File not found for uploadFile"**: check the name against the folder's files, or use a wildcard such as `*.pdf`. Outside a loop, add `folder`.
-- **One item failed in a loop**: look for its `failed` row in Extracted Data, fix the cause and run again with only that folder.
+- **One item failed in a loop**: look for its `failed` row in Extracted Data, fix the cause and run again with only that folder. For the DareHop uploaders, read section 12 first.
+- **A preset is named "(old console)"**: it was written for an earlier DareHop console and was kept so your edits are not lost. Use the numbered presets; delete the old one when you no longer need it.

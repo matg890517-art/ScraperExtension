@@ -30,9 +30,10 @@ const SIDEPANEL_SHORTCUTS = [
   { keys: 'Ctrl+Enter / ⌘+Enter', label: 'Run active preset or script' },
   { keys: 'Alt+P', label: 'Pause / Resume' },
   { keys: 'Esc or Alt+S', label: 'Stop active run' },
-  { keys: 'Alt+1', label: 'Switch to Default #1 (In-Site Game Uploader)' },
-  { keys: 'Alt+2', label: 'Switch to Default #2 (In-Site Ops Reviewer)' },
-  { keys: 'Alt+3', label: 'Switch to the first custom script' },
+  { keys: 'Alt+1', label: 'Switch to preset #1 (New Game Uploader)' },
+  { keys: 'Alt+2', label: 'Switch to preset #2 (New Version Uploader)' },
+  { keys: 'Alt+3', label: 'Switch to preset #3 (Ops Reviewer)' },
+  { keys: 'Alt+4', label: 'Switch to the first custom script' },
   { keys: 'Alt+E', label: 'Export extracted data (or logs) as JSON' },
 ];
 

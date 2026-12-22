@@ -4,13 +4,13 @@ FlowPilot is a Chrome side-panel extension for **pure in-site browser automation
 
 There are **no direct API calls** (`fetch` / `POST /api/...`) and **no password prompts**. FlowPilot only clicks, types, selects, uploads, and reads what is on the page.
 
-Both built-in default presets are ordinary JSON scripts on the same runner, so you can view, edit, run, pause, stop, duplicate, and export them exactly like your own custom scripts.
+The built-in presets are ordinary JSON scripts on the same runner, so you can view, edit, run, pause, stop, duplicate, and export them exactly like your own custom scripts.
 
 New to FlowPilot? Read the step-by-step [guide](guide.md). The same guide opens inside the extension from the book icon in the top bar.
 
 ## Features
 
-- **One JSON DOM runner** for every script: the two default presets and all custom scripts.
+- **One JSON DOM runner** for every script: the three DareHop presets and all custom scripts.
 - **Active-tab automation** through `chrome.scripting.executeScript`. Typing uses React-safe native value setters (`HTMLInputElement` / `HTMLTextAreaElement` prototype `value`) and fires `input` and `change` events.
 - **Smart element matching** by exact or partial visible text, `<label>`, `aria-label`, `placeholder`, `name`, `id`, or CSS selector. `select` works with native `<select>` elements and custom `role="combobox"` dropdowns and chip groups.
 - **Local folder support**: pick a folder with `showDirectoryPicker()`; `forEach` loops over its folders (`"source": "$localFolders"`) or its files (`"$localFiles"`), and `uploadFile` attaches any file from it to `<input type="file">` through `DataTransfer`. Large files are sent to the page in 4 MB parts.
@@ -47,45 +47,47 @@ Then load `.output/chrome-mv3` as an unpacked extension. For development with ho
 ## Using the side panel
 
 - **Top bar**: the **FlowPilot** title, the run status, the **Guide** book button, and the **Hotkeys** keyboard button.
-- **Script switcher**: `#1 DareHop In-Site Game Uploader`, `#2 DareHop In-Site Ops Reviewer`, and your custom scripts, with **New**, **Duplicate**, **Import JSON**, **Export JSON**, and **Reset Default** (restores an edited default preset) or **Delete** (custom scripts).
+- **Script switcher**: `#1 DareHop New Game Uploader`, `#2 DareHop New Version Uploader`, `#3 DareHop Ops Reviewer`, and your custom scripts, with **New**, **Duplicate**, **Import JSON**, **Export JSON**, and **Reset Default** (restores an edited default preset) or **Delete** (custom scripts).
 - **Local folder bar** (shown when the script uses `$localFolders` or `uploadFile`): **Pick Local Folder** and a count of the folders and files found.
 - **Steps / JSON** tab: a visual step list where you click a step to edit its values, add steps (also inside `if` and loop blocks), move, duplicate and delete them, and which highlights the active step while running; plus a raw JSON editor with quick-insert action chips and live validation.
 - **Extracted Data** tab: everything captured by `extract` / `extractAll`, with **JSON** and **CSV** export.
 - **Logs** tab: a color-coded, timestamped step log with export.
 - **Bottom controls**: **Run** (`Ctrl+Enter`), **Pause/Resume** (`Alt+P`), **Stop** (`Esc` / `Alt+S`), progress `step X / Y`, and the elapsed timer.
 
-## Default Preset #1: DareHop In-Site Game Uploader
+## The DareHop presets
 
-Uploads each game folder through the DareHop pages in the `dev.darehop.com` tab you are logged into.
+All three run in the DareHop developer console tab you are signed in to, as the developer account that owns the game. Every label and selector is in the script with a `note`, taken from the console's pages, so when the console changes you edit that step in the **Steps** list. **Reset Default** restores the original.
 
-1. In Chrome, open `https://dev.darehop.com` and make sure you are logged in. Keep that tab active.
-2. In FlowPilot, select **#1 DareHop In-Site Game Uploader**.
-3. Click **Pick Local Folder** and choose your `production-upload-104` folder. Each game is a subfolder named `<Game Title> 1.1.0` (optionally grouped under a studio folder) containing:
-   - `README.md`: title, one-line description, description, controls, category, tags, orientation, age rating, version
-   - `cover.png`
-   - `<slug>-1.1.0-darehop.zip`: the build
-4. Click **Run** (`Ctrl+Enter`). For each game folder that contains a `.zip` (folders without one are skipped with a warning), the script:
-   1. `navigate` to `/console/games/new` and `waitFor` the **Game file** form.
-   2. `uploadFile` the `*-darehop.zip` build.
-   3. `type` **Version**, **Name**, and **One line about it** from the README.
-   4. `select` **Main category** and **Age rating** (custom dropdowns).
-   5. `uploadFile` `cover.png` when present.
-   6. `click` **Add the game and upload**, then `waitForSelector` the **Store page** link.
-   7. Open the Store page and `type` **Description**, **Controls**, and **Tags**, `click` the orientation chip, and `click` **Save store page**.
-   8. Open the uploaded build, `waitFor` **Submit for review**, `click` it, and confirm in the dialog.
-   9. `log` that the game was submitted.
-5. At the end it opens `/console/uploads` and runs `extractAll` on the Uploads table, so the result appears in **Extracted Data**. A game that failed part-way keeps its own row there, with `result` set to `failed` and the reason in `detail`.
+### Preset #1: DareHop New Game Uploader
 
-Every button label, field label, and selector is written in the JSON with a `note`, so if the DareHop UI changes you can edit the step in the **JSON** view in seconds. Use **Reset Default** to restore the original.
+Creates a **new** game for every game folder. Use it only for games that are not on DareHop yet.
 
-## Default Preset #2: DareHop In-Site Ops Reviewer
+1. `navigate` to `/console/games/new`, `uploadFile` the `*-darehop.zip`, and `type` **Version**, **Title** and **Short description**.
+2. `select` **Main category**, `uploadFile` the cover, and `click` **Add the game and upload**.
+3. On the version page, read the link to the new game, open its **Details** tab and fill **Description**, **Controls**, **Tags**, **Orientation** and **Age rating**, then `click` **Save details**.
+4. Open the version again, `waitFor` the automatic checks, `click` **Submit for review** and confirm in the dialog.
 
-Reads whatever DareHop games, uploads, or review list page is open in the active tab. No login step, no password, no API calls.
+### Preset #2: DareHop New Version Uploader
 
-1. Open the DareHop list page you want to review and keep that tab active.
-2. Select **#2 DareHop In-Site Ops Reviewer** and click **Run**.
-3. The script waits for the page content, scrolls to the bottom a few times to load lazy rows, scrolls back to the top, and runs `extractAll` on the table rows. Columns are read by their header (for example title/build, studio, version, status, checks badge, next step), and each row's link is added as `link`. If no table rows are found, it falls back to collecting game, build, and review links.
-4. It logs the number of collected rows. Open **Extracted Data** and export **JSON** or **CSV** (`Alt+E` exports JSON).
+Uploads each game folder as a new version of the game with the same title.
+
+1. `navigate` to `/console`, `type` the title into **Search your games** and `click` the game with exactly that title.
+2. `click` **Upload new version**, `uploadFile` the zip, `type` **Version** and **Build summary**, and `click` **Upload**.
+3. `waitFor` the automatic checks, `click` **Submit for review**, choose how the update goes out and confirm.
+
+A game that is not in the signed-in account's list fails and nothing is uploaded for it. A version number that was uploaded before is refused by the console, and that game fails too.
+
+### Preset #3: DareHop Ops Reviewer
+
+Reads whatever DareHop games, uploads, or review list page is open in the active tab: it scrolls to load lazy rows and runs `extractAll` on the table, with each row's link added as `link`.
+
+### Settings, Coin games and failures
+
+- The uploaders start with `setVar` steps: `submitForReview` (`yes` or `no`), and in preset #2 `rollout` (`5% of players first` or `Everyone at once`) and `buildSummary`.
+- A Coin game (its README's `Coin packages` section says "Turn Coins on") is uploaded and checked but never submitted, because its packages have to be entered first.
+- Each game folder holds `README.md`, a cover image and a `*-darehop.zip`. The [guide](guide.md) lists the README lines that are read.
+- A game that fails is logged, gets a `failed` row in **Extracted Data**, and the run goes on with the next folder. At the end the Uploads list is collected into **Extracted Data**.
+- Coin packages, More categories and Languages are left to you.
 
 ## JSON Actions
 
@@ -174,9 +176,10 @@ To change these, open `chrome://extensions/shortcuts`. The keyboard icon in the 
 | `Ctrl+Enter` / `⌘+Enter` | Run the active preset or script |
 | `Alt+P` | Pause or resume |
 | `Esc` or `Alt+S` | Stop the active run |
-| `Alt+1` | Switch to Default #1 (In-Site Game Uploader) |
-| `Alt+2` | Switch to Default #2 (In-Site Ops Reviewer) |
-| `Alt+3` | Switch to the first custom script |
+| `Alt+1` | Switch to preset #1 (New Game Uploader) |
+| `Alt+2` | Switch to preset #2 (New Version Uploader) |
+| `Alt+3` | Switch to preset #3 (Ops Reviewer) |
+| `Alt+4` | Switch to the first custom script |
 | `Alt+E` | Export extracted data as JSON, or the logs when there is no data |
 
 ## Permissions and privacy
