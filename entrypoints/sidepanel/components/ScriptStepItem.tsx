@@ -1,10 +1,11 @@
-import { useContext, type ReactNode } from 'react';
+import { useContext, useState, type DragEvent, type ReactNode } from 'react';
 import { Box, Button, ButtonBase, Chip, Stack, Typography } from '@mui/material';
 import type { SxProps, Theme } from '@mui/material/styles';
 import { alpha, useTheme } from '@mui/material/styles';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
+import DragIndicatorRoundedIcon from '@mui/icons-material/DragIndicatorRounded';
 import type { Action } from '../automation/types';
-import { OP_WORDS, pathKey, type StepPath } from '../automation/stepForms';
+import { OP_WORDS, holdsStep, listIsInside, pathKey, type LaneKey, type StepPath } from '../automation/stepForms';
 import StepEditor from './StepEditor';
 import { StepEditingContext } from './stepEditing';
 
@@ -21,6 +22,7 @@ type Props = {
 
 type LoopAction = Extract<Action, { type: 'forEach' | 'loop' }>;
 type IfAction = Extract<Action, { type: 'if' }>;
+type GroupAction = Extract<Action, { type: 'group' }>;
 
 export function summarizeAction(action: Action): string {
   switch (action.type) {
@@ -57,6 +59,8 @@ export function summarizeAction(action: Action): string {
       return 'for ' + (action.itemVar ?? 'item') + ' of ' + loopSource(action) + ' (' + action.steps.length + ' steps)';
     case 'if':
       return 'if ' + action.condition.var + ' ' + action.condition.op + (action.condition.value !== undefined ? ' ' + String(action.condition.value) : '');
+    case 'group':
+      return (action.name || 'Block') + ' (' + action.steps.length + ' steps)';
     case 'ask':
       return action.question + (action.options?.length ? ' [' + action.options.join(' / ') + ']' : '');
     case 'log':
@@ -66,15 +70,6 @@ export function summarizeAction(action: Action): string {
 
 function loopSource(action: LoopAction): string {
   return action.source ?? action.itemsVar ?? (action.items ? action.items.length + ' listed items' : 'items');
-}
-
-function containsAction(steps: Action[], target: Action): boolean {
-  return steps.some((step) => {
-    if (step === target) return true;
-    if (step.type === 'forEach' || step.type === 'loop') return containsAction(step.steps, target);
-    if (step.type === 'if') return containsAction(step.then, target) || containsAction(step.else ?? [], target);
-    return false;
-  });
 }
 
 function stepCount(n: number): string {
@@ -145,14 +140,157 @@ function StepHeader({ onClick, expanded, sx, children }: { onClick?: () => void;
   );
 }
 
+/**
+ * The step being dragged. It is kept here, outside React, because the drop targets need it the
+ * moment a drag starts, and the list may not have drawn itself again yet when a drag is quick.
+ */
+let dragged: StepPath | null = null;
+
+/** Whether the dragged step may land in the list at `listPath`: there is one, and it is not that list's own block. */
+const mayDropIn = (listPath: StepPath) => dragged != null && !listIsInside(listPath, dragged);
+
+/** The line that shows where a dragged step would land: above or below a step. */
+const dropLine = (side: 'top' | 'bottom') => ({
+  '&::before': { content: '""', position: 'absolute', left: 0, right: 0, [side]: -4, height: 3, borderRadius: 2, bgcolor: 'primary.main', zIndex: 1, pointerEvents: 'none' },
+});
+
+/** The grip a step is dragged by. Only the grip starts a drag, so a click on the step still opens its form. */
+function DragHandle({ path }: { path: StepPath }) {
+  const editing = useContext(StepEditingContext);
+  if (!editing) return null;
+  return (
+    <Box
+      component="span"
+      draggable
+      aria-label="Drag to move this step"
+      title="Drag to move"
+      onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.stopPropagation()}
+      onDragStart={(e: DragEvent<HTMLElement>) => {
+        e.stopPropagation();
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', pathKey(path));
+        const row = e.currentTarget.closest('[data-step]');
+        if (row) e.dataTransfer.setDragImage(row, 16, 16);
+        dragged = path;
+        // The list changes its look while a step is dragged; doing that inside this event would cancel the drag.
+        setTimeout(() => {
+          // A very quick drag can already be over by now.
+          if (dragged === path) editing.startDrag(path);
+        }, 0);
+      }}
+      onDragEnd={() => {
+        dragged = null;
+        editing.endDrag();
+      }}
+      sx={{ display: 'flex', alignItems: 'center', mx: -0.5, color: 'text.disabled', cursor: 'grab', '&:hover': { color: 'text.primary' }, '&:active': { cursor: 'grabbing' } }}
+    >
+      <DragIndicatorRoundedIcon sx={{ fontSize: 18 }} />
+    </Box>
+  );
+}
+
+/**
+ * The end of a list of steps, as a place to drop a dragged step. It wraps what stands there
+ * anyway (the "Add step" button), and shows a dashed frame while a step can be dropped on it.
+ */
+export function StepDropEnd({ listPath, index, children }: { listPath: StepPath; index: number; children: ReactNode }) {
+  const editing = useContext(StepEditingContext);
+  const [over, setOver] = useState(false);
+  // For the dashed frame only; whether a drop is taken is decided when it happens.
+  const droppable = Boolean(editing?.dragKey) && mayDropIn(listPath);
+  // Entering counts as well as moving over: a drop right after arriving must already be welcome.
+  const welcome = (e: DragEvent<HTMLElement>) => {
+    if (!editing || !mayDropIn(listPath)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = 'move';
+    if (!over) setOver(true);
+  };
+  return (
+    <Box
+      onDragEnter={welcome}
+      onDragOver={welcome}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        const from = dragged;
+        if (!editing || !from || !mayDropIn(listPath)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setOver(false);
+        dragged = null;
+        editing.endDrag();
+        editing.moveTo(from, listPath, index);
+      }}
+      sx={{
+        display: 'flex',
+        borderRadius: 1,
+        ...(droppable && { outline: '1px dashed', outlineColor: over ? 'primary.main' : 'divider', outlineOffset: 2 }),
+        ...(over && droppable && { bgcolor: (theme: Theme) => alpha(theme.palette.primary.main, 0.12) }),
+      }}
+    >
+      {children}
+    </Box>
+  );
+}
+
 function AddStepButton({ listPath, index, label = 'Add step' }: { listPath: StepPath; index: number; label?: string }) {
   const editing = useContext(StepEditingContext);
   if (!editing) return null;
   return (
-    <Button variant="dashed" size="dense" startIcon={<AddRoundedIcon />} onClick={(e) => editing.add(listPath, index, e.currentTarget)} sx={{ alignSelf: 'flex-start' }}>
-      {label}
-    </Button>
+    <StepDropEnd listPath={listPath} index={index}>
+      <Button variant="dashed" size="dense" startIcon={<AddRoundedIcon />} onClick={(e) => editing.add(listPath, index, e.currentTarget)} sx={{ alignSelf: 'flex-start' }}>
+        {label}
+      </Button>
+    </StepDropEnd>
   );
+}
+
+/** Makes a step a place to drop on: the upper half puts the dragged step before it, the lower half after it (or into it). */
+function useStepDrop(path: StepPath, lower: { listPath: StepPath; index: number }) {
+  const editing = useContext(StepEditingContext);
+  const [half, setHalf] = useState<'upper' | 'lower' | null>(null);
+  const listPath = path.slice(0, -1);
+  const index = Number(path[path.length - 1]);
+  const key = pathKey(path);
+  /** Not onto itself, and not into its own inside. */
+  const can = (which: 'upper' | 'lower') => dragged != null && pathKey(dragged) !== key && mayDropIn(which === 'upper' ? listPath : lower.listPath);
+  const halfAt = (e: DragEvent<HTMLElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    return e.clientY < box.top + box.height / 2 ? 'upper' : 'lower';
+  };
+  const welcome = (e: DragEvent<HTMLElement>) => {
+    if (!editing) return;
+    const which = halfAt(e);
+    if (!can(which)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = 'move';
+    if (which !== half) setHalf(which);
+  };
+  return {
+    /** This is the step being dragged. */
+    self: editing?.dragKey === key,
+    half: half && can(half) ? half : null,
+    handlers: {
+      // Entering counts as well as moving over: a drop right after arriving must already be welcome.
+      onDragEnter: welcome,
+      onDragOver: welcome,
+      onDragLeave: () => setHalf(null),
+      onDrop: (e: DragEvent<HTMLElement>) => {
+        const from = dragged;
+        const which = halfAt(e);
+        if (!editing || !from || !can(which)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setHalf(null);
+        dragged = null;
+        editing.endDrag();
+        if (which === 'upper') editing.moveTo(from, listPath, index);
+        else editing.moveTo(from, lower.listPath, lower.index);
+      },
+    },
+  };
 }
 
 /** An ordinary step: one action, one row. */
@@ -161,7 +299,10 @@ function StepRow({ action, index, path, siblings, active }: Props & { active: bo
   const key = pathKey(path);
   const open = editing?.openKey === key;
   const broken = (editing?.errorsByKey.get(key)?.length ?? 0) > 0;
+  // Dropped on the lower half, a step lands right after this one.
+  const drop = useStepDrop(path, { listPath: path.slice(0, -1), index: index + 1 });
   return (
+    <Box data-step {...drop.handlers} sx={{ position: 'relative', opacity: drop.self ? 0.4 : 1, ...(drop.half && dropLine(drop.half === 'upper' ? 'top' : 'bottom')) }}>
     <Box
       sx={{
         border: 1,
@@ -172,6 +313,7 @@ function StepRow({ action, index, path, siblings, active }: Props & { active: bo
       }}
     >
       <StepHeader onClick={editing ? () => editing.toggle(path) : undefined} expanded={open}>
+        <DragHandle path={path} />
         <NumberBadge index={index} />
         <Stack sx={{ flex: 1, minWidth: 0 }} spacing={0}>
           <Typography variant="small" color="text.secondary" sx={{ display: 'block', overflowWrap: 'anywhere' }}>
@@ -185,16 +327,17 @@ function StepRow({ action, index, path, siblings, active }: Props & { active: bo
       </StepHeader>
       {open && <StepEditor action={action} path={path} siblings={siblings} />}
     </Box>
+    </Box>
   );
 }
 
 /** The theme colors a block or a lane can take. */
-type Tone = 'info' | 'success' | 'warning' | 'error';
+type Tone = 'secondary' | 'info' | 'success' | 'warning' | 'error';
 
 type Lane = {
   /** The property of the step that holds this lane's steps. */
-  key: 'then' | 'else' | 'steps';
-  /** Shown as a tag above the lane's steps. */
+  key: LaneKey;
+  /** Shown as a tag above the lane's steps. A lane without one has no heading. */
   label: string;
   hint: string;
   tone: Tone;
@@ -223,8 +366,12 @@ function ControlBlock({
   const key = pathKey(path);
   const open = editing?.openKey === key;
   const broken = (editing?.errorsByKey.get(key)?.length ?? 0) > 0;
-  const running = activeAction != null && (activeAction === action || lanes.some((lane) => containsAction(lane.steps, activeAction)));
+  const running = activeAction != null && holdsStep(action, activeAction);
+  // Only the header takes drops: its upper half means "before the block", its lower half "first in the block".
+  const firstLane = lanes[0]?.key ?? 'steps';
+  const drop = useStepDrop(path, { listPath: [...path, firstLane], index: 0 });
   return (
+    <Box data-step sx={{ position: 'relative', opacity: drop.self ? 0.4 : 1, ...(drop.half === 'upper' && dropLine('top')) }}>
     <Box
       sx={{
         border: 1,
@@ -234,7 +381,9 @@ function ControlBlock({
         bgcolor: alpha(accent, 0.04),
       }}
     >
+      <Box {...drop.handlers} sx={{ boxShadow: drop.half === 'lower' ? (theme) => 'inset 0 -3px 0 ' + theme.palette.primary.main : 'none' }}>
       <StepHeader onClick={editing ? () => editing.toggle(path) : undefined} expanded={open} sx={{ bgcolor: alpha(accent, running ? 0.24 : 0.13) }}>
+        <DragHandle path={path} />
         <NumberBadge index={index} />
         <Stack sx={{ flex: 1, minWidth: 0 }} spacing={0}>
           <Typography variant="small" sx={{ display: 'block', overflowWrap: 'anywhere', lineHeight: 1.7, color: 'text.primary' }}>
@@ -246,16 +395,19 @@ function ControlBlock({
         {broken && <NeedsFixingChip />}
         {action.optional && <OptionalChip />}
       </StepHeader>
+      </Box>
       {open && <StepEditor action={action} path={path} siblings={siblings} />}
       <Stack spacing={0.9} sx={{ pl: 0.75, pr: 0.6, py: 0.75 }}>
         {lanes.map((lane) => (
-          <Box key={lane.label} sx={{ pl: 0.75, borderLeft: 2, borderColor: alpha(palette[lane.tone].light, 0.6) }}>
-            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', mb: 0.6 }}>
-              <Chip variant="lane" color={lane.tone} label={lane.label} />
-              <Typography variant="hint" color="text.secondary">
-                {lane.hint} · {stepCount(lane.steps.length)}
-              </Typography>
-            </Stack>
+          <Box key={lane.key} sx={{ pl: 0.75, borderLeft: 2, borderColor: alpha(palette[lane.tone].light, 0.6) }}>
+            {lane.label && (
+              <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', mb: 0.6 }}>
+                <Chip variant="lane" color={lane.tone} label={lane.label} />
+                <Typography variant="hint" color="text.secondary">
+                  {lane.hint} · {stepCount(lane.steps.length)}
+                </Typography>
+              </Stack>
+            )}
             <Stack spacing={0.6}>
               {lane.steps.length === 0 && (
                 <Typography variant="hint" color="text.disabled" sx={{ fontStyle: 'italic' }}>
@@ -272,6 +424,30 @@ function ControlBlock({
         {footer}
       </Stack>
     </Box>
+    </Box>
+  );
+}
+
+function GroupBlock({ action, index, path, siblings, activeAction }: Props & { action: GroupAction }) {
+  return (
+    <ControlBlock
+      action={action}
+      index={index}
+      path={path}
+      siblings={siblings}
+      activeAction={activeAction}
+      tone="secondary"
+      keyword="BLOCK"
+      lanes={[{ key: 'steps', label: '', hint: '', tone: 'secondary', steps: action.steps }]}
+      summary={
+        <>
+          {action.name || 'Block'}{' '}
+          <Typography component="span" variant="hint" color="text.secondary">
+            · {stepCount(action.steps.length)}
+          </Typography>
+        </>
+      }
+    />
   );
 }
 
@@ -331,5 +507,6 @@ export default function ScriptStepItem({ action, index, path, siblings, activeAc
   if (action.type === 'forEach' || action.type === 'loop') {
     return <LoopBlock action={action} index={index} path={path} siblings={siblings} activeAction={activeAction} />;
   }
+  if (action.type === 'group') return <GroupBlock action={action} index={index} path={path} siblings={siblings} activeAction={activeAction} />;
   return <StepRow action={action} index={index} path={path} siblings={siblings} active={activeAction === action} />;
 }

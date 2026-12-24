@@ -161,7 +161,7 @@ const palette = {
 } as const;
 
 /** The colors a tag can take. */
-const tones = ['primary', 'info', 'success', 'warning', 'error'] as const;
+const tones = ['primary', 'secondary', 'info', 'success', 'warning', 'error'] as const;
 
 /** What the solid and the lane tag share: a small, tight, bold label. */
 const tagShape = {

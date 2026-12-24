@@ -788,7 +788,7 @@ function countSteps(script: Script): number {
   let n = 0;
   for (const a of script) {
     n++;
-    if (a.type === 'forEach' || a.type === 'loop') n += countSteps(a.steps);
+    if (a.type === 'forEach' || a.type === 'loop' || a.type === 'group') n += countSteps(a.steps);
     if (a.type === 'if') n += countSteps(a.then) + countSteps(a.else ?? []);
   }
   return n;
@@ -1162,6 +1162,9 @@ async function execute(tabId: number, raw: Action, state: RunState, depth: numbe
         for (const step of branch) await execute(tabId, step, state, depth + 1);
         break;
       }
+      case 'group':
+        for (const step of raw.steps) await execute(tabId, step, state, depth + 1);
+        break;
       case 'ask': {
         if (!options.ask) throw new Error('This step asks a question, which only works in the side panel.');
         const question = S(raw.question);
@@ -1256,6 +1259,7 @@ const ACTION_TYPES = new Set([
   'forEach',
   'loop',
   'if',
+  'group',
   'ask',
   'log',
 ]);
@@ -1356,6 +1360,11 @@ export function validateScript(raw: unknown): { valid: boolean; errors: string[]
           }
           break;
         }
+        case 'group':
+          if (a.name !== undefined && !str(a.name)) errors.push(loc + ' (group): "name" must be text.');
+          if (!Array.isArray(a.steps)) errors.push(loc + ' (group): requires array "steps".');
+          else walk(a.steps, loc + '.steps');
+          break;
         case 'ask':
           need('question');
           for (const list of ['options', 'requireInputFor'] as const) {
@@ -1378,7 +1387,7 @@ export function scriptUsesLocalFolder(script: Script): boolean {
   for (const a of script) {
     if (a.type === 'uploadFile') return true;
     if ((a.type === 'forEach' || a.type === 'loop') && a.source && LOCAL_SOURCES.has(a.source)) return true;
-    if ((a.type === 'forEach' || a.type === 'loop') && scriptUsesLocalFolder(a.steps)) return true;
+    if ((a.type === 'forEach' || a.type === 'loop' || a.type === 'group') && scriptUsesLocalFolder(a.steps)) return true;
     if (a.type === 'if' && (scriptUsesLocalFolder(a.then) || scriptUsesLocalFolder(a.else ?? []))) return true;
   }
   return false;

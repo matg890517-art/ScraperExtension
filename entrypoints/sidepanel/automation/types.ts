@@ -125,6 +125,8 @@ export type Action = Noted &
         continueOnError?: boolean;
       }
     | { type: 'if'; condition: Condition; then: Action[]; else?: Action[] }
+    /** A plain block: a named group of steps that run one after another. */
+    | { type: 'group'; name?: string; steps: Action[] }
     | {
         /** Stops and asks the person at the side panel. The run goes on when they answer. */
         type: 'ask';

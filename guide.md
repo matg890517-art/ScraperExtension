@@ -38,7 +38,9 @@ Click New. You can build the script in the Steps list, in the JSON view, or swit
 
 - Click **Add step** and choose an action. The new step opens with a form for its values.
 - Click any step to open its form and change a value. Changes are saved as you type. Click the step again, or Done, to close it.
-- The buttons under the form move the step up or down, duplicate it, add a step right below it, or delete it. Deleting an `if` or a loop also deletes the steps inside it, so it asks for a second click.
+- Drag a step by the grip at its left edge to move it anywhere: to another place in its list, into a block, or out of one. A line shows where it will land, and the end of every list has a dashed drop area. Dropping on the lower half of a block's header puts the step first in that block. A block is dragged with everything inside it, and cannot be dropped into itself.
+- The buttons under the form move the step up or down, **out of the block** it is in (it lands right after the block), or **into a block** right above or below it. With more than one place to go, a small menu asks which, for example "Into the IF below · ELSE".
+- The other buttons duplicate the step, add a step right below it, or delete it. Deleting a block also deletes the steps inside it, so it asks for a second click.
 - Every THEN, ELSE and DO lane has its own **Add step**. An `if` without an else has **Add an ELSE branch**.
 - A step that is missing something is outlined in red with a `fix` tag, and its form says what is needed.
 
@@ -98,6 +100,7 @@ Each step keeps retrying until its `timeout` runs out, so you rarely need a fixe
 | `setVar` | Sets the variable `name` to `value`. |
 | `forEach` | Runs `steps` once for each item. `loop` is the same action. |
 | `if` | Runs `then` or `else` depending on `condition`. |
+| `group` | A plain block: keeps `steps` together under a `name`. They run one after another. |
 | `ask` | Stops and asks you in the side panel. See "Asking the person" in section 7. |
 | `log` | Writes `message` to the log with a `level`. |
 
@@ -138,7 +141,9 @@ The operators are `exists`, `notExists`, `truthy`, `falsy`, `eq`, `neq`, `contai
 
 `options` are the buttons, and `saveAs` gets the text of the one you pressed, so an `if` can act on it. `input` adds a text box whose content goes into `inputSaveAs`. A button listed in `requireInputFor` only works once something is typed. Stop ends the run while it waits.
 
-In the Steps list a loop and an `if` are drawn as blocks around the steps they control. A loop is a blue REPEAT block. An `if` is an amber IF block with a green THEN lane and, when there is an `else`, an orange ELSE lane. While a script runs, the step being done is highlighted, and so is every block around it.
+A `group` is a plain block with no condition: it only keeps steps together under a name, such as "Fill the form". With `"optional": true`, a failure inside it skips the rest of the block and the run goes on after it.
+
+In the Steps list a loop, an `if` and a `group` are drawn as blocks around their steps. A loop is a blue REPEAT block. An `if` is an amber IF block with a green THEN lane and, when there is an `else`, an orange ELSE lane. A `group` is a purple BLOCK. While a script runs, the step being done is highlighted, and so is every block around it.
 
 ## 8. Local folders and file uploads
 

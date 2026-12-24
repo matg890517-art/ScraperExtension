@@ -1,10 +1,12 @@
 import { useContext, useState } from 'react';
-import { Box, Button, FormControlLabel, IconButton, MenuItem, Stack, Switch, TextField, Tooltip, Typography } from '@mui/material';
+import { Box, Button, FormControlLabel, IconButton, Menu, MenuItem, Stack, Switch, TextField, Tooltip, Typography } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import ArrowDownwardRoundedIcon from '@mui/icons-material/ArrowDownwardRounded';
 import ArrowUpwardRoundedIcon from '@mui/icons-material/ArrowUpwardRounded';
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
+import FormatIndentDecreaseRoundedIcon from '@mui/icons-material/FormatIndentDecreaseRounded';
+import FormatIndentIncreaseRoundedIcon from '@mui/icons-material/FormatIndentIncreaseRounded';
 import type { Action } from '../automation/types';
 import { COMMON_FIELDS, STEP_FIELDS, STEP_HELP, nestedStepCount, pathKey, readField, writeField, type FieldDef, type StepPath } from '../automation/stepForms';
 import { StepEditingContext } from './stepEditing';
@@ -173,6 +175,8 @@ function Field({ def, action, onChange }: { def: FieldDef; action: Action; onCha
 export default function StepEditor({ action, path, siblings }: Props) {
   const editing = useContext(StepEditingContext);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  /** Where the menu of blocks to move into hangs, while it is open. */
+  const [intoMenu, setIntoMenu] = useState<HTMLElement | null>(null);
   if (!editing) return null;
 
   const index = Number(path[path.length - 1]);
@@ -181,6 +185,8 @@ export default function StepEditor({ action, path, siblings }: Props) {
   const errors = editing.errorsByKey.get(key) ?? [];
   const inside = nestedStepCount(action);
   const fields = [...STEP_FIELDS[action.type], ...COMMON_FIELDS];
+  const out = editing.moveOutTarget(path);
+  const into = editing.moveInTargets(path);
 
   const onDelete = () => {
     // A block takes its steps with it, so that needs a second click.
@@ -212,7 +218,7 @@ export default function StepEditor({ action, path, siblings }: Props) {
         </Typography>
       )}
 
-      <Stack direction="row" sx={{ alignItems: 'center', gap: 0.25 }}>
+      <Stack direction="row" sx={{ alignItems: 'center', flexWrap: 'wrap', gap: 0.25 }}>
         <Tooltip title="Move up">
           <span>
             <IconButton size="small" aria-label="Move step up" disabled={index === 0} onClick={() => editing.move(path, -1)}>
@@ -227,6 +233,42 @@ export default function StepEditor({ action, path, siblings }: Props) {
             </IconButton>
           </span>
         </Tooltip>
+        <Tooltip title={out ? out.label : 'Not inside a block'}>
+          <span>
+            <IconButton size="small" aria-label="Move out of the block" disabled={!out} onClick={() => out && editing.moveTo(path, out.listPath, out.index)}>
+              <FormatIndentDecreaseRoundedIcon sx={{ fontSize: 17 }} />
+            </IconButton>
+          </span>
+        </Tooltip>
+        <Tooltip title={into.length === 0 ? 'No block right above or below' : into.length === 1 ? into[0]!.label : 'Move into a block'}>
+          <span>
+            <IconButton
+              size="small"
+              aria-label="Move into a block"
+              disabled={into.length === 0}
+              onClick={(e) => {
+                const only = into.length === 1 ? into[0] : undefined;
+                if (only) editing.moveTo(path, only.listPath, only.index);
+                else setIntoMenu(e.currentTarget);
+              }}
+            >
+              <FormatIndentIncreaseRoundedIcon sx={{ fontSize: 17 }} />
+            </IconButton>
+          </span>
+        </Tooltip>
+        <Menu anchorEl={intoMenu} open={Boolean(intoMenu)} onClose={() => setIntoMenu(null)} slotProps={{ list: { dense: true } }}>
+          {into.map((target) => (
+            <MenuItem
+              key={target.label}
+              onClick={() => {
+                setIntoMenu(null);
+                editing.moveTo(path, target.listPath, target.index);
+              }}
+            >
+              {target.label}
+            </MenuItem>
+          ))}
+        </Menu>
         <Tooltip title="Duplicate">
           <IconButton size="small" aria-label="Duplicate step" onClick={() => editing.duplicate(path)}>
             <ContentCopyRoundedIcon sx={{ fontSize: 16 }} />

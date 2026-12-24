@@ -16,7 +16,7 @@ New to FlowPilot? Read the step-by-step [guide](guide.md). The same guide opens 
 - **Local folder support**: pick a folder with `showDirectoryPicker()`; `forEach` loops over its folders (`"source": "$localFolders"`) or its files (`"$localFiles"`), and `uploadFile` attaches any file from it to `<input type="file">` through `DataTransfer`. Large files are sent to the page in 4 MB parts.
 - **Extracted Data** table filled by `extract` / `extractAll`, with one-click JSON and CSV export. Loop items that fail are listed there too.
 - **Run controls**: Run, Pause/Resume, Stop, progress (`step X / Y`), and an elapsed timer. Pause and Stop are checked between steps and while waiting. The step total follows the real run: it counts every loop pass and leaves out branches that are not taken.
-- **Visual step editor**: add, edit, reorder and delete steps in the Steps list without writing JSON.
+- **Visual step editor**: add, edit and delete steps in the Steps list without writing JSON, and drag them to reorder or to move them into and out of `if`, loop and plain blocks.
 - **Script manager**: New, Duplicate, Import JSON, Export JSON, Reset Default. Scripts are saved in `chrome.storage.local`.
 - **Hotkeys**: Chrome global commands plus in-panel shortcuts.
 - **Built-in guide**: [guide.md](guide.md) is bundled and shown in the side panel.
@@ -49,7 +49,7 @@ Then load `.output/chrome-mv3` as an unpacked extension. For development with ho
 - **Top bar**: the **FlowPilot** title, the run status, the **Guide** book button, and the **Hotkeys** keyboard button.
 - **Script switcher**: `#1 DareHop New Game Uploader`, `#2 DareHop New Version Uploader`, `#3 DareHop Ops Reviewer`, `#4 DareHop Build Review`, and your custom scripts, with **New**, **Duplicate**, **Import JSON**, **Export JSON**, and **Reset Default** (restores an edited default preset) or **Delete** (custom scripts).
 - **Local folder bar** (shown when the script uses `$localFolders` or `uploadFile`): **Pick Local Folder** and a count of the folders and files found.
-- **Steps / JSON** tab: a visual step list where you click a step to edit its values, add steps (also inside `if` and loop blocks), move, duplicate and delete them, and which highlights the active step while running; plus a raw JSON editor with quick-insert action chips and live validation.
+- **Steps / JSON** tab: a visual step list where you click a step to edit its values, add steps (also inside blocks), drag them anywhere (into and out of blocks too), duplicate and delete them, and which highlights the active step while running; plus a raw JSON editor with quick-insert action chips and live validation.
 - **Extracted Data** tab: everything captured by `extract` / `extractAll`, with **JSON** and **CSV** export.
 - **Logs** tab: a color-coded, timestamped step log with export.
 - **Bottom controls**: **Run** (`Ctrl+Enter`), **Pause/Resume** (`Alt+P`), **Stop** (`Esc` / `Alt+S`), progress `step X / Y`, and the elapsed timer.
@@ -123,6 +123,7 @@ A script is a JSON array of action objects. Any string can use `{{variable}}` or
 | `pressKey` | `key`, `selector?` or `text?` | Send a key (for example `Enter`, `Escape`, `Tab`) to an element or the focused element. |
 | `setVar` | `name`, `value` | Set a variable. |
 | `forEach` / `loop` | `source?` (`"$localFolders"` or `"$localFiles"`), `items?` (inline array), `itemsVar?` (a variable holding a list), `itemVar?`, `indexVar?`, `steps`, `continueOnError?` | Run `steps` for each item. Inside the loop: `{{item}}`, `{{index}}`, `{{itemNumber}}`, `{{itemCount}}`. With `continueOnError`, a failed item is logged, added to Extracted Data as `failed`, and the loop moves on. |
+| `group` | `name?`, `steps` | A plain block: keep steps together under a name. With `optional`, a failure inside skips the rest of the block. |
 | `ask` | `question`, `options?` (button texts), `saveAs?`, `input?` (label of a text box), `inputSaveAs?`, `requireInputFor?` | Stop and ask the person in the side panel; the run goes on when they press a button. Stop ends the run while it waits. |
 | `if` | `condition` (`var`, `op`: `exists`, `notExists`, `eq`, `neq`, `contains`, `notContains`, `gt`, `lt`, `truthy`, `falsy`; `value?`), `then`, `else?` | Run a branch based on a variable. |
 | `log` | `message`, `level?` (`info`, `success`, `warn`, `error`) | Write a line to the log. |

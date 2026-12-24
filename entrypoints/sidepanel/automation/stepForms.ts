@@ -31,6 +31,7 @@ export const STEP_SNIPPETS: Record<ActionType, Action> = {
   forEach: { type: 'forEach', source: '$localFiles', itemVar: 'item', steps: [{ type: 'log', message: '{{item.name}}' }] },
   loop: { type: 'loop', items: ['a', 'b'], itemVar: 'item', steps: [{ type: 'log', message: '{{item}}' }] },
   if: { type: 'if', condition: { var: 'rowsCount', op: 'gt', value: 0 }, then: [{ type: 'log', message: 'Found {{rowsCount}} rows' }] },
+  group: { type: 'group', name: 'New block', steps: [] },
   ask: { type: 'ask', question: 'Check the page. Go on?', options: ['Continue', 'Skip'], saveAs: 'answer' },
   log: { type: 'log', message: 'Step done', level: 'info' },
 };
@@ -48,6 +49,7 @@ export const ADDABLE_STEPS: ActionType[] = [
   'extractAll',
   'if',
   'forEach',
+  'group',
   'ask',
   'setVar',
   'log',
@@ -77,6 +79,7 @@ export const STEP_HELP: Record<ActionType, string> = {
   forEach: 'Repeat steps for each item of a list.',
   loop: 'Repeat steps for each item of a list.',
   if: 'Run steps only when a condition is true.',
+  group: 'A plain block: keep steps together under a name.',
   ask: 'Stop and ask you to decide or to type something.',
   log: 'Write a line to the log.',
 };
@@ -237,6 +240,7 @@ export const STEP_FIELDS: Record<ActionType, FieldDef[]> = {
     },
     { key: 'condition.value', label: 'Value', kind: 'text', half: true, placeholder: 'not needed' },
   ],
+  group: [{ key: 'name', label: 'Name of the block', kind: 'text', placeholder: 'Block' }],
   ask: [
     { key: 'question', label: 'Question', kind: 'long', required: true },
     { key: 'options', label: 'Buttons (JSON list)', kind: 'json', placeholder: '["Continue", "Skip"]' },
@@ -290,10 +294,44 @@ export function writeField(action: Action, key: string, value: unknown): Action 
   return next as unknown as Action;
 }
 
+/** Whether the list at `listPath` lies inside the step at `path` (so that step cannot be moved into it). */
+export function listIsInside(listPath: StepPath, path: StepPath): boolean {
+  return listPath.length > path.length && path.every((part, i) => listPath[i] === part);
+}
+
+/** A list of steps inside a block: the property that holds it, and what the Steps list calls it. */
+export type LaneKey = 'then' | 'else' | 'steps';
+
+/**
+ * The lists of steps a block holds, in the order they are drawn. An "if" always offers an else
+ * lane here, also while it has none. A step that is not a block has no lanes.
+ */
+export function lanesOf(action: Action): Array<{ key: LaneKey; label: string; steps: Action[] }> {
+  if (action.type === 'if') {
+    return [
+      { key: 'then', label: 'THEN', steps: action.then },
+      { key: 'else', label: 'ELSE', steps: action.else ?? [] },
+    ];
+  }
+  if (action.type === 'forEach' || action.type === 'loop') return [{ key: 'steps', label: 'DO', steps: action.steps }];
+  if (action.type === 'group') return [{ key: 'steps', label: '', steps: action.steps }];
+  return [];
+}
+
+/** The word the Steps list shows for a block. */
+export function blockWord(action: Action): string {
+  if (action.type === 'if') return 'IF';
+  if (action.type === 'forEach' || action.type === 'loop') return 'REPEAT';
+  if (action.type === 'group') return 'BLOCK';
+  return '';
+}
+
 /** How many steps sit inside this one, at any depth. */
 export function nestedStepCount(action: Action): number {
-  const count = (steps: Action[]): number => steps.reduce((n, s) => n + 1 + nestedStepCount(s), 0);
-  if (action.type === 'forEach' || action.type === 'loop') return count(action.steps);
-  if (action.type === 'if') return count(action.then) + count(action.else ?? []);
-  return 0;
+  return lanesOf(action).reduce((n, lane) => n + lane.steps.reduce((m, s) => m + 1 + nestedStepCount(s), 0), 0);
+}
+
+/** Whether `target` is this step or sits somewhere inside it. */
+export function holdsStep(action: Action, target: Action): boolean {
+  return action === target || lanesOf(action).some((lane) => lane.steps.some((s) => holdsStep(s, target)));
 }

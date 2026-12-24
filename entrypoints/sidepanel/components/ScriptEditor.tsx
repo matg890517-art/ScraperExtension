@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Alert, Box, Button, Chip, ListItemText, Menu, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import { validateScript } from '../automation/engine';
-import { ADDABLE_STEPS, STEP_HELP, STEP_SNIPPETS, pathKey, type ActionType, type StepPath } from '../automation/stepForms';
+import { ADDABLE_STEPS, STEP_HELP, STEP_SNIPPETS, blockWord, lanesOf, listIsInside, pathKey, type ActionType, type StepPath } from '../automation/stepForms';
 import type { Action, SavedScript } from '../automation/types';
-import ScriptStepItem from './ScriptStepItem';
-import { StepEditingContext, type StepEditing } from './stepEditing';
+import ScriptStepItem, { StepDropEnd } from './ScriptStepItem';
+import { StepEditingContext, type MoveTarget, type StepEditing } from './stepEditing';
 
 interface Props {
   script: SavedScript;
@@ -27,6 +27,29 @@ function listAt(root: Action[], listPath: StepPath, create = false): Action[] {
   return cur as Action[];
 }
 
+/** The step at `path`, or undefined when the path leads nowhere. */
+function stepAt(root: Action[], path: StepPath): Action | undefined {
+  try {
+    return listAt(root, path.slice(0, -1))?.[Number(path[path.length - 1])];
+  } catch {
+    return undefined;
+  }
+}
+
+/** Where `target` is inside `list`, searching every block. */
+function findPath(list: Action[], target: Action, base: StepPath = []): StepPath | null {
+  for (let i = 0; i < list.length; i++) {
+    const step = list[i];
+    if (!step) continue;
+    if (step === target) return [...base, i];
+    for (const lane of lanesOf(step)) {
+      const found = findPath(lane.steps, target, [...base, i, lane.key]);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
 /** Turn the validator's messages ("script[1].steps[0] (select): requires ...") into a map by step key. */
 function errorsByStep(messages: string[]): Map<string, string[]> {
   const map = new Map<string, string[]>();
@@ -46,12 +69,15 @@ export default function ScriptEditor({ script, onChangeScript, activeAction, dis
   const [errors, setErrors] = useState<string[]>([]);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [addTarget, setAddTarget] = useState<AddTarget | null>(null);
+  /** The step being dragged in the Steps list. */
+  const [dragPath, setDragPath] = useState<StepPath | null>(null);
 
   useEffect(() => {
     setRaw(JSON.stringify(script.script, null, 2));
     setErrors([]);
     setOpenKey(null);
     setAddTarget(null);
+    setDragPath(null);
   }, [script.id]);
 
   // Keep the JSON view in sync when steps change elsewhere (the Steps list, reset).
@@ -84,7 +110,7 @@ export default function ScriptEditor({ script, onChangeScript, activeAction, dis
       mutate(draft);
       onChangeScript(draft);
     };
-    return {
+    const api: StepEditing = {
       openKey,
       errorsByKey: stepErrors,
       toggle: (path) => setOpenKey((cur) => (cur === pathKey(path) ? null : pathKey(path))),
@@ -128,8 +154,65 @@ export default function ScriptEditor({ script, onChangeScript, activeAction, dis
         setOpenKey(null);
       },
       add: (listPath, index, anchor) => setAddTarget({ anchor, listPath, index }),
+
+      moveTo: (path, listPath, index) => {
+        // A block cannot be put into itself.
+        if (listIsInside(listPath, path)) return;
+        const draft = structuredClone(steps);
+        const source = listAt(draft, path.slice(0, -1));
+        const from = Number(path[path.length - 1]);
+        const moving = source?.[from];
+        if (!moving) return;
+        // Everything is looked up before anything moves, so that no index shifts under us.
+        const owner = path.length >= 3 ? stepAt(draft, path.slice(0, -2)) : undefined;
+        const wasOpen = openKey ? stepAt(draft, openKey.split('.').map((p) => (/^\d+$/.test(p) ? Number(p) : p))) : undefined;
+        const target = listAt(draft, listPath, true);
+        let at = Math.max(0, Math.min(index, target.length));
+        source.splice(from, 1);
+        if (target === source && at > from) at -= 1;
+        target.splice(at, 0, moving);
+        // An "else" with nothing left in it goes away with its last step.
+        if (source.length === 0 && target !== source && path[path.length - 2] === 'else' && owner?.type === 'if') delete owner.else;
+        onChangeScript(draft);
+        // The open form stays with its step, wherever that step is now.
+        const openPath = wasOpen ? findPath(draft, wasOpen) : null;
+        setOpenKey(openPath ? pathKey(openPath) : null);
+      },
+      moveOutTarget: (path) => {
+        if (path.length < 3) return null;
+        const ownerPath = path.slice(0, -2);
+        const owner = stepAt(steps, ownerPath);
+        if (!owner) return null;
+        return { label: 'Out of the ' + blockWord(owner) + ' block', listPath: ownerPath.slice(0, -1), index: Number(ownerPath[ownerPath.length - 1]) + 1 };
+      },
+      moveInTargets: (path) => {
+        const listPath = path.slice(0, -1);
+        const list = listAt(steps, listPath) ?? [];
+        const index = Number(path[path.length - 1]);
+        const targets: MoveTarget[] = [];
+        const lanesAt = (at: number, where: 'above' | 'below') => {
+          const block = list[at];
+          if (!block) return;
+          for (const lane of lanesOf(block)) {
+            targets.push({
+              label: 'Into the ' + blockWord(block) + ' ' + where + (lane.label ? ' · ' + lane.label : ''),
+              listPath: [...listPath, at, lane.key],
+              // The end of a block above, the start of a block below: the place next to where the step is now.
+              index: where === 'above' ? lane.steps.length : 0,
+            });
+          }
+        };
+        lanesAt(index - 1, 'above');
+        lanesAt(index + 1, 'below');
+        return targets;
+      },
+
+      dragKey: dragPath ? pathKey(dragPath) : null,
+      startDrag: (path) => setDragPath(path),
+      endDrag: () => setDragPath(null),
     };
-  }, [steps, stepErrors, openKey, onChangeScript]);
+    return api;
+  }, [steps, stepErrors, openKey, dragPath, onChangeScript]);
 
   const addStep = (type: ActionType) => {
     if (!addTarget) return;
@@ -150,7 +233,7 @@ export default function ScriptEditor({ script, onChangeScript, activeAction, dis
         <Chip clickable label="JSON" color={view === 'json' ? 'primary' : 'default'} variant={view === 'json' ? 'filled' : 'outlined'} onClick={() => setView('json')} />
         {view === 'steps' && !disabled && steps.length > 0 && (
           <Typography variant="hint" color="text.secondary" sx={{ pl: 0.5 }}>
-            Click a step to edit it.
+            Click a step to edit it, drag ⠿ to move it.
           </Typography>
         )}
       </Stack>
@@ -203,15 +286,17 @@ export default function ScriptEditor({ script, onChangeScript, activeAction, dis
               <ScriptStepItem key={idx} action={action} index={idx} path={[idx]} siblings={steps.length} activeAction={activeAction} />
             ))}
             {!disabled && (
-              <Button
-                size="small"
-                variant="outlined"
-                startIcon={<AddRoundedIcon />}
-                onClick={(e) => setAddTarget({ anchor: e.currentTarget, listPath: [], index: steps.length })}
-                sx={{ alignSelf: 'flex-start' }}
-              >
-                Add step
-              </Button>
+              <StepDropEnd listPath={[]} index={steps.length}>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<AddRoundedIcon />}
+                  onClick={(e) => setAddTarget({ anchor: e.currentTarget, listPath: [], index: steps.length })}
+                  sx={{ alignSelf: 'flex-start' }}
+                >
+                  Add step
+                </Button>
+              </StepDropEnd>
             )}
           </Stack>
         </StepEditingContext.Provider>
