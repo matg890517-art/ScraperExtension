@@ -52,7 +52,11 @@ export async function loadScripts(): Promise<SavedScript[]> {
   // A preset keeps the steps the user edited, but its number, name and description are the current ones.
   const defaults = defaultScripts().map((d) => {
     const mine = stored.find((s) => s.id === d.id);
-    return mine ? { ...mine, name: d.name, description: d.description, kind: d.kind } : d;
+    if (!mine) return d;
+    // An untouched copy of older built-in steps is simply replaced by the current ones. A copy that
+    // was edited (or that is too old to say) is kept; the side panel then offers the update.
+    if (mine.revision !== d.revision && mine.edited === false) return d;
+    return { ...mine, name: d.name, description: d.description, kind: d.kind };
   });
   // A stored preset that is no longer built in was written for an older DareHop console. It is
   // kept as an ordinary script, marked as old, so that nothing the user edited is lost.

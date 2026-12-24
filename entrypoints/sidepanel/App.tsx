@@ -130,7 +130,7 @@ export default function App() {
   const updateActiveScript = useCallback(
     (script: Action[]) => {
       setScripts((prev) => {
-        const next = prev.map((s) => (s.id === activeId ? { ...s, script, updatedAt: Date.now() } : s));
+        const next = prev.map((s) => (s.id === activeId ? { ...s, script, edited: true, updatedAt: Date.now() } : s));
         void saveScripts(next);
         return next;
       });
@@ -431,7 +431,10 @@ export default function App() {
   }, [selectBySlot]);
 
   const pct = progress.total > 0 ? Math.min(100, Math.round((progress.done / progress.total) * 100)) : 0;
-  const isDefault = active ? Boolean(defaultScriptFor(active.id)) : false;
+  const builtIn = active ? defaultScriptFor(active.id) : undefined;
+  const isDefault = Boolean(builtIn);
+  /** This copy of a preset started from older built-in steps than the extension has now. */
+  const presetOutdated = Boolean(active && builtIn && active.revision !== builtIn.revision);
 
   return (
     <Stack sx={{ minHeight: '100vh', bgcolor: 'background.default', color: 'text.primary' }}>
@@ -560,6 +563,18 @@ export default function App() {
           <Typography variant="small" color="text.secondary">
             {active.description}
           </Typography>
+        )}
+        {presetOutdated && (
+          <Alert
+            severity="info"
+            action={
+              <Button size="dense" color="inherit" disabled={running} onClick={resetDefault}>
+                Update
+              </Button>
+            }
+          >
+            This preset has newer built-in steps. Update replaces your copy, including any changes you made to it.
+          </Alert>
         )}
       </Stack>
 

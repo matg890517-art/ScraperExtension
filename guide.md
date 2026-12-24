@@ -313,6 +313,8 @@ Turn Coins on in the game's Coins tab, then add these packages.
 
 All four are ordinary scripts. If DareHop renames a button or field, click that step and change it. Reset Default brings the original back.
 
+**When a preset is improved.** A new version of the extension can bring better steps for a preset. A preset you never changed gets them by itself. One you changed keeps your steps and shows "This preset has newer built-in steps" with an **Update** button; Update replaces your copy, so note your own changes first.
+
 ## 13. Troubleshooting
 
 - **"Could not find clickable element"**: check the exact text on the page, try `"match": "contains"`, or switch to `clickSelector`.

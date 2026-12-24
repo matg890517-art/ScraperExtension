@@ -21,6 +21,12 @@ export const DEFAULT_UPDATER_ID = 'default-darehop-new-version';
 export const DEFAULT_REVIEWER_ID = 'default-darehop-insite-reviewer';
 export const DEFAULT_REVIEW_ID = 'default-darehop-build-review';
 
+/**
+ * Raise this whenever the steps of a built-in preset change. A stored copy the user never edited is
+ * then replaced by the new steps; an edited copy is kept, and the side panel offers the update.
+ */
+export const PRESET_REVISION = 2;
+
 /** The built-in presets in the order of their numbers (#1 to #4) and of the Alt+1..4 hotkeys. */
 export const DEFAULT_ORDER = [DEFAULT_UPLOADER_ID, DEFAULT_UPDATER_ID, DEFAULT_REVIEWER_ID, DEFAULT_REVIEW_ID] as const;
 
@@ -93,7 +99,7 @@ function checksAndSubmit(update: boolean): Action[] {
 /** The last steps of both uploaders: collect the Uploads list as a record of what happened. */
 const UPLOADS_REPORT: Action[] = [
   { type: 'navigate', url: '/console/uploads', optional: true },
-  { type: 'wait', ms: 1500 },
+  { type: 'waitForSelector', selector: 'table tbody tr[data-index]', timeout: 15000, optional: true, note: 'The list arrives a moment after the page.' },
   {
     type: 'extractAll',
     selector: 'table tbody tr[data-index]',
@@ -331,6 +337,16 @@ export const DEFAULT_REVIEWER_SCRIPT: Script = [
 
 const WAITING_ROWS = 'table tbody tr[data-index], [role="list"] > [role="listitem"][data-index]';
 const SEARCH_BUILDS: Action = { type: 'type', text: 'Search game, developer or reviewer', value: '{{search}}', timeout: 20000 };
+/**
+ * The review list has arrived: it shows rows, or its "nothing here" note. The page and its search
+ * field appear before the builds do, so reading the list straight away would find it empty.
+ */
+const LIST_LOADED: Action = {
+  type: 'waitForSelector',
+  selector: WAITING_ROWS + ', .listcard .empty',
+  timeout: 30000,
+  note: 'Wait until the list has loaded: it shows builds, or says that there are none.',
+};
 
 /**
  * Preset #4, for the ops console. It never decides anything itself: for every build that waits for a
@@ -351,10 +367,12 @@ export const DEFAULT_REVIEW_SCRIPT: Script = [
     options: ['Find'],
   },
   { type: 'navigate', url: '/reviews?stage=submitted', note: 'Builds sent to review that no reviewer has yet, longest wait first.' },
+  LIST_LOADED,
   SEARCH_BUILDS,
   { type: 'wait', ms: 800, note: 'The list follows the search a moment after typing stops.' },
   { type: 'extractAll', selector: WAITING_ROWS, saveAs: 'builds' },
   { type: 'navigate', url: '/reviews?stage=in_review', note: 'Builds a reviewer already has, longest wait first.' },
+  LIST_LOADED,
   SEARCH_BUILDS,
   { type: 'wait', ms: 800 },
   { type: 'extractAll', selector: WAITING_ROWS, saveAs: 'builds', append: true },
@@ -423,6 +441,8 @@ export function defaultScripts(): SavedScript[] {
       kind: 'default-uploader',
       script: structuredClone(DEFAULT_UPLOADER_SCRIPT),
       updatedAt: 0,
+      revision: PRESET_REVISION,
+      edited: false,
     },
     {
       id: DEFAULT_UPDATER_ID,
@@ -431,6 +451,8 @@ export function defaultScripts(): SavedScript[] {
       kind: 'default-updater',
       script: structuredClone(DEFAULT_UPDATER_SCRIPT),
       updatedAt: 0,
+      revision: PRESET_REVISION,
+      edited: false,
     },
     {
       id: DEFAULT_REVIEWER_ID,
@@ -439,6 +461,8 @@ export function defaultScripts(): SavedScript[] {
       kind: 'default-reviewer',
       script: structuredClone(DEFAULT_REVIEWER_SCRIPT),
       updatedAt: 0,
+      revision: PRESET_REVISION,
+      edited: false,
     },
     {
       id: DEFAULT_REVIEW_ID,
@@ -447,6 +471,8 @@ export function defaultScripts(): SavedScript[] {
       kind: 'default-review',
       script: structuredClone(DEFAULT_REVIEW_SCRIPT),
       updatedAt: 0,
+      revision: PRESET_REVISION,
+      edited: false,
     },
   ];
 }

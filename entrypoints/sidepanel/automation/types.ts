@@ -154,6 +154,10 @@ export interface SavedScript {
   kind: ScriptKind;
   script: Script;
   updatedAt: number;
+  /** For a built-in preset: the revision of the built-in steps this copy started from. */
+  revision?: number;
+  /** For a built-in preset: whether its steps were changed since it was last reset. */
+  edited?: boolean;
 }
 
 export interface PauseController {
